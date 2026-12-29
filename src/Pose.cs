@@ -21,7 +21,7 @@ namespace Bwaa
         readonly double[] click = new double[3];
         readonly float[] push = new float[3];
         // Keep each wrist in front of its own shoulder on the home row.
-        readonly int[] rest = { Desk.KeyIndex('D'), Desk.KeyIndex(222) }; // D and apostrophe
+        readonly int[] rest = { Desk.KeyIndex('F'), Desk.KeyIndex(13) };
         readonly int[] heldGoal = { -1, -1 };
         readonly int[] order = new int[Desk.Count];
         static readonly int Space = Desk.KeyIndex(32);
@@ -32,7 +32,7 @@ namespace Bwaa
         const int MouseSeat = -1;
         static readonly V Pad = new V(0,17,0);
         double rolled = -10, mousePress = -10;
-        internal V MousePos, HandL, HandR;
+        internal V MousePos, HandL, HandR, LeftGoal;
         internal float ContactL=1, ContactR=1, HitL, HitR, Rolling;
         internal float Left, Right, Middle, Scroll, Breath, Bang, Joy, Flare, Blink, LidBias, Lean, Nod, Sway, Grip, Ear, LookX, LookY, Time;
         internal bool Busy { get { return demo || now < activeTo || now < surprised + 1.45
@@ -54,7 +54,7 @@ namespace Bwaa
         }
         internal Pose() {
             target[0]=rest[0];target[1]=rest[1];
-            HandL=Desk.KeyPos(rest[0])-Pad;
+            LeftGoal=HandL=Desk.KeyPos(rest[0])-Pad;
             HandR=Desk.KeyPos(rest[1])-Pad;
             left.key=rest[0];right.key=rest[1];
             MousePos=new V(148,350,120);
@@ -202,16 +202,21 @@ namespace Bwaa
             internal V velocity, follow;
             V origin, tangent;
             double start=-10, duration=.01, beat=-10;
-            float offset, rise, bend, fromGrip, fromContact, fromHit, fromLift;
+            float offset, rise, bend, fromGrip, fromContact, fromHit, fromLift, liftScale;
+            bool sliding;
             internal int key;
             internal double End {get{return start+duration;}}
             internal float contact=1, grip, hit, lift;
             internal V Sample(int goal, double stamp, float bias, V current, V dest,
-                              float pressure, double time, double previous, double span, int side) {
+                              float pressure, bool heldDown, double time, double previous, double span, int side) {
                 if(goal!=key || stamp!=beat || Math.Abs(bias-offset)>.01f) {
                     bool carry=goal==MouseSeat || key==MouseSeat;
                     float d=V.Distance(current,dest);
                     bool yielding=goal==key && stamp==beat;
+                    // When another palm moves in, slide across the held
+                    // switch with the pad loaded. This is not a new strike.
+                    sliding=yielding && heldDown && contact>.999f && pressure>0;
+                    liftScale=yielding?.32f:1;
                     if(yielding)span=End>previous ? End-previous : .049+.00024*d;
                     origin=current; tangent=velocity;
                     fromGrip=grip;fromContact=contact;fromHit=hit;fromLift=lift;
@@ -227,9 +232,14 @@ namespace Bwaa
                 float q=Smooth(t),h=16*t*t*(1-t)*(1-t);
                 float carryV=(float)((time-start)*Math.Exp(-(time-start)/.015))*(1-t)*(1-t);
                 V p=V.Lerp(origin,dest,q)+tangent*carryV;
+                if(sliding) {
+                    contact=1; hit=pressure; lift=grip=0;
+                    p.Y=dest.Y;
+                    return p;
+                }
                 p+=new V(bend,-rise,rise*.12f)*h;
                 grip=Mix(fromGrip,goal==MouseSeat?1:0,q);
-                lift=Sat(fromLift*(1-q)+h*(1-t)*1.5f);
+                lift=Sat(fromLift*(1-q)+h*(1-t)*1.5f*liftScale);
                 float depart=1-Smooth(t/.27),land=Smooth((t-.77)/.23);
                 contact=fromContact*depart+land;
                 hit=fromHit*depart+pressure*land;
@@ -266,11 +276,12 @@ namespace Bwaa
             } else {
                 pressure=Keys[key];
                 dest=Desk.Landing(key,side)-Pad+new V(bias,Desk.Travel*pressure,0);
+                if(side==0)LeftGoal=dest;
                 if(key==target[side])stamp=strike[side];
                 span=stamp>previous-.002 ? impact[key]-previous : .132;
                 if(path.key==MouseSeat && stamp<previous-.002)span=.179;
             }
-            V result=path.Sample(key,stamp,bias,hand,dest,pressure,now,previous,span,2*side-1);
+            V result=path.Sample(key,stamp,bias,hand,dest,pressure,key>=0 && count[key]>0,now,previous,span,2*side-1);
             if(key>=0 && rebound[key]>0 && now<rebound[key]+.084 && pressure==0) {
                 float t=Sat((now-rebound[key])/.084);
                 float bounce=16*t*t*(1-t)*(1-t)*path.contact;

@@ -1,5 +1,6 @@
 using System;
 using M=System.Numerics.Matrix4x4;
+using V=System.Numerics.Vector3;
 
 namespace Bwaa
 {
@@ -9,6 +10,7 @@ namespace Bwaa
     {
         float lastX, focus, gasp, smile, attention, curl, lag, left, right, breath;
         internal float Jaw, Squint, Tilt, Reach, Forward, Push, EarL, EarR, Typing, Strike, Shift, Pitch;
+        internal float ExtendL, FoldL;
         float previousHit, recoil, loading;
         internal M Values;
         static float F(float a,float b,float rate,float dt){return a+(b-a)*(1-(float)Math.Exp(-rate*dt));}
@@ -40,13 +42,29 @@ namespace Bwaa
             curl=F(curl,p.Sway+.32f*(p.Lean-lag),6,dt);
             lag=F(lag,p.Lean,4.9f,dt);
             breath=F(breath,p.Breath,6,dt);
-            Reach=F(Reach,p.Grip*(1-p.Joy),17,dt);
+            // A double-click lifts the head but the mouse arm stays planted.
+            Reach=F(Reach,p.Grip*(1-.2f*p.Joy),17,dt);
             // Both resting palms are on the home row. A resting arm
             // supports a small lean without masking the active hand's reach.
             float reachL=Sat((p.HandL.Z-108)/54)*(.33f+.67f*Sat(p.HitL+p.Lift(-1)));
             float reachR=Sat((p.HandR.Z-108)/54)*(.33f+.67f*Sat(p.HitR+p.Lift(1)+p.Grip));
             Forward=F(Forward,Math.Max(reachL,reachR),15,dt);
-            Push=F(Push,Math.Max(0,-p.HandL.X-89)*.006f-Math.Max(0,p.HandR.X-83)*.0044f,13,dt);
+            // Share long reaches with the trunk. Limit the counter-lean
+            // while the opposite hand is planted on the keyboard.
+            float outward=Math.Max(0,-.55f*p.LeftGoal.X-.45f*p.HandL.X-71);
+            // Transfer the load before the mouse hand reaches its stop,
+            // especially when Ctrl was already down at the opposite edge.
+            float share=Sat(1.5f*p.Grip)*(.52f+.16f*Sat((p.MousePos.X-148)/22));
+            Push=F(Push,outward*.0135f*(1-share)-
+                        Math.Max(0,p.HandR.X-83)*.0028f*(1-p.Grip),19,dt);
+            // Start the shoulder towards the intended landing immediately,
+            // then ease into it independently of the much faster key stroke.
+            V pad=17*V.UnitY;
+            V shoulder=V.Transform(Scene.LeftSocket,Scene.Torso(p));
+            float span=V.Distance(shoulder,Scene.OnDesk(p.LeftGoal+pad)-pad);
+            float stretch=Sat((span-92)/45),fold=Sat((101-span)/36);
+            ExtendL=F(ExtendL,stretch*stretch*(3-2*stretch),28,dt);
+            FoldL=F(FoldL,fold*fold*(3-2*fold),28,dt);
             left=F(left,p.Ear+(p.Lean-lag)*.59f-.167f*p.Joy-.22f*Strike,13,dt);
             right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);
             EarL=left-.04f*breath-.13f*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));

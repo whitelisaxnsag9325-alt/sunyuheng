@@ -195,6 +195,19 @@ namespace Bwaa
             Check(hit && Touches(held, left) && pose.Keys[Desk.KeyIndex(tap)] < .01,
                   "Resume held VK " + held + " after tapping VK " + tap);
         }
+        void HoldDuringYield()
+        {
+            pose.Key('G',true);
+            Advance(14);
+            pose.Key('H',true);
+            for(int i=0;i<60;i++) {
+                if(i==12)pose.Key('H',false);
+                Advance(1);
+                if(!Touches('G',true,15) || pose.Lift(-1)>.01f)
+                    throw new Exception("Passive adjustment lifted the loaded G pad at frame "+i);
+            }
+            Check(Touches('G',true),"Left hand settles back on G without lifting");
+        }
         void MovingMouse(bool button)
         {
             pose.Aim(0, 0); pose.Aim(.8f, -.3f);
@@ -381,6 +394,7 @@ namespace Bwaa
                 KeyAssignments();
                 new InputTests().ResumeHeldKey('A', 'G', true);
                 new InputTests().ResumeHeldKey('P', 'H', false);
+                new InputTests().HoldDuringYield();
                 new InputTests().MovingMouse(false);
                 new InputTests().MovingMouse(true);
                 new InputTests().Interaction();

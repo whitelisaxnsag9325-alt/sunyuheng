@@ -19,6 +19,7 @@ namespace Bwaa
             internal M hand;
             internal V EndGuide { get { return wrist-front*handle; } }
         }
+        internal static readonly V LeftSocket=new V(23,70,5);
         internal static ArmPath TraceArm(Pose p,M torso,int side){
             // side selects the rabbit's own arm. Shoulder and palm
             // transforms use world coordinates, where the X axis is reversed.
@@ -29,13 +30,20 @@ namespace Bwaa
             V palm=OnDesk((side<0?p.HandL:p.HandR)+pad)-pad;
             // Keep the shoulder embedded in the chest. The paw turns towards
             // its target instead of making the wrist reverse at the last ring.
-            V root=V.Transform(new V(worldSide*23,75,5),torso);
+            float extension=p.Expression.ExtendL;
+            V glide=new V(1.5f*extension,0,5*extension-13*p.Expression.FoldL);
+            V root=V.Transform(side<0?LeftSocket+glide:new V(-23,75,5),torso);
             V reach=palm-root;
-            float yaw=.76f*(float)Math.Atan2(reach.X,Math.Max(36,reach.Z))-.07f*worldSide;
+            float angle=(float)Math.Atan2(reach.X,Math.Max(36,reach.Z));
+            float yaw=side<0 ? .88f*angle : .76f*angle-.07f*worldSide;
             yaw*=1-.48f*grip;
             float pitch=-.105f+.32f*lift-.055f*hit+.025f*p.Breath+
                         grip*(.23f-.15f*hit-.15f*p.Rolling);
             float roll=worldSide*(.05f+.08f*lift-.03f*hit+.02f*p.Breath)+grip*(p.Left-p.Right)*.18f;
+            if(side<0) {
+                pitch=-.055f+.18f*lift-.028f*hit+.013f*p.Breath;
+                roll*=.5f;
+            }
             M hand=M.CreateRotationX(pitch)*M.CreateRotationY(yaw)*R(roll);
             // Banking around the loaded pad preserves the point of contact.
             palm+=(pad-V.TransformNormal(pad,hand))*touch;
@@ -50,7 +58,8 @@ namespace Bwaa
             // neither kink on near keys nor turn backwards during a reversal.
             V lag=p.FollowThrough(side);
             lag.X=-lag.X;
-            V bow=new V(worldSide*14,4+2*hit,-3)+lag*.065f;
+            V bow=side<0 ? new V(6-3*extension,9-2*extension,-2)+lag*.032f :
+                           new V(worldSide*14,4+2*hit,-3)+lag*.065f;
             bow-=axis*V.Dot(axis,bow);
             float limit=Math.Min(19,length*.36f);
             bow*=limit/(float)Math.Sqrt(limit*limit+bow.LengthSquared());

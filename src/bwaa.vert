@@ -36,12 +36,15 @@ vec3 armPoint(vec2 f) {
     vec3 across=uModel[0].xyz, down=uModel[1].xyz, front=uModel[2].xyz;
     float x=cos(a), y=sin(a);
     if(t<.69) {
-        float s=t/.69;
+        // Close the shoulder with a hemisphere sharing the first tangent.
+        // On far reaches the back of this ring can clear the moving chest.
+        float s=max(0.,(t-.09)/.60);
+        float cap=max(0.,1.-t/.09)*.5*PI;
         vec3 dir=normalize(tangent(path,s));
         vec3 axisX=normalize(across-dot(across,dir)*(front+dir)/max(.001,1.+dot(front,dir)));
         vec3 axisY=normalize(cross(dir,axisX));
         float width=radius(s), height=mix(width,13.6,smoothstep(.51,1.,s));
-        return center(path,s)+width*x*axisX+height*y*axisY;
+        return center(path,s)-dir*width*sin(cap)+cos(cap)*(width*x*axisX+height*y*axisY);
     }
     float s=(t-.69)/.155;
     float bend=min(1.,s), phi=max(0.,s-1.)*.5*PI;

@@ -71,17 +71,17 @@ namespace Bwaa
         internal static M Torso(Pose p){
             Acting acting=p.Expression;
             float reach=acting.Reach,beat=acting.Strike;
-            float roll=-.107f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
+            float roll=-.065f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
             return T(0,-136,0)*S(1.2f+.012f*p.Breath,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat,1.205f)*
                     M.CreateRotationY(-.13f*reach+.24f*p.Lean)*R(roll)*
-                    T(-10*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward);
+                    T(-6*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward+5*acting.Push);
         }
         internal void Render(IntPtr dst,int size,Pose p,bool props=true,float orbit=0,bool deskView=false){
             gpu.Begin(size,size,2);
             Acting acting=p.Expression;
             float reach=acting.Reach;
             float beat=acting.Strike;
-            float cx=22*p.Lean-reach*14+acting.Push*14+acting.Shift*3;
+            float cx=22*p.Lean-reach*10+acting.Push*14+acting.Shift*3;
             float cy=214.5f-3.25f*p.Breath-14*p.Bang+reach*2+4*beat;
             float turn=p.Lean*(1.33f-.51f*acting.Typing)+.036f*Sin(p.Time*1.5f);
             // Pivot below the jaw. Filtering the movement of this pivot separately
