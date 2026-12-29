@@ -1,6 +1,7 @@
 #version 330 core
 in vec3 P,N,C,Q;
 in vec2 U;
+in vec2 joinShade;
 out vec4 dst;
 uniform mat4 uState,uMood,uLimb;
 uniform int uMaterial;
@@ -8,7 +9,7 @@ uniform float uArg;
 const float TAU=6.283185307;
 const vec3 V=vec3(0.,-.40274,.91531);
 const vec3 L=vec3(.655,-.733,.185);
-const vec3 peach=vec3(1.,.782,.691);
+const vec3 peach=vec3(.967,.783,.721);
 float sq(float v){return v*v;}
 float sat(float x){return clamp(x,0.,1.);}
 float disc(float x,float r,float feather){return 1.-smoothstep(r-feather,r+feather,x);}
@@ -28,29 +29,34 @@ vec3 light(vec3 base,vec3 n,float gloss){
     float sun=smoothstep(-.83,1.17,dot(n,L));
     float edge=pow(1.-sat(dot(n,V)),3.);
     float floorLight=smoothstep(.14,.92,n.y);
-    vec3 radiance=mix(vec3(.632,.657,.706),vec3(1.051,1.047,1.039),sun);
-    radiance+=floorLight*vec3(.113,.087,.064);
-    radiance+=edge*vec3(.097,.101,.106);
+    vec3 radiance=mix(vec3(.678,.677,.686),vec3(1.018,1.012,1.008),sun);
+    radiance+=floorLight*vec3(.109,.094,.079);
+    radiance+=edge*vec3(.069,.08,.092);
     float fill=pow(sat(dot(n,normalize(vec3(-.86,-.5,-.38)))),3.4);
-    radiance+=fill*vec3(.142,.147,.166);
+    radiance+=fill*vec3(.112,.127,.154);
     vec3 h=normalize(V+L);
     vec3 col=base*radiance+vec3(.034*pow(sat(dot(n,h)),9.)+gloss*pow(sat(dot(n,h)),38.));
     return min(vec3(.929),col)+.071*(1.-exp(-max(vec3(0.),col-.929)/.071));
 }
 vec3 eyeball(vec3 n){
     vec3 q=normalize(Q);
-    vec2 center=vec2(-uArg*.084,-.082)+uState[0].xy*vec2(.302,.246);
+    // Converge on a nearby key, then softly limit travel at the eyelids.
+    float blink=uMood[1][uArg<0.?0:1];
+    vec2 center=(uArg<0.?vec2(.058,-.079):vec2(-.063,-.069));
+    vec2 look=uState[0].xy*vec2(.369,.298);
+    look=mix(look,vec2(-.034*uArg,.09),smoothstep(.18,.98,blink));
+    center+=look*inversesqrt(1.+1.75*dot(look,look));
     vec3 gaze=normalize(vec3(center,sqrt(1.-dot(center,center))));
     vec2 uv=q.xy-center;
     float r=length(cross(q,gaze));
     float angle=atan(uv.y,uv.x);
-    float radius=.494+.021*uState[0].w-.021*uMood[0].z;
+    float radius=(uArg<0.?.528:.543)+.026*uState[0].w-.017*uMood[0].z;
     vec3 sclera=light(vec3(.967,.968,.99),n,.012);
     float band=.09*sin(angle*57.+2.5*sin(angle*13.)+r*18.)+.055*sin(angle*110.-r*13.);
     float lum=.41+uv.y*.94+band+.17*sin(r*29.);
-    vec3 iris=mix(vec3(.02,.095,.252),vec3(.115,.679,1.),sat(lum));
+    vec3 iris=mix(vec3(.037,.167,.328),vec3(.192,.667,.966),sat(lum));
     iris*=.37+.63*disc(r,radius*.916,.041);
-    iris=mix(iris,vec3(.013,.021,.058),disc(r,radius*.626,.025));
+    iris=mix(iris,vec3(.013,.021,.058),disc(r,radius*.642,.025));
     vec3 eye=mix(sclera,iris,disc(r,radius,.023)*step(0.,dot(q,gaze)));
     float seam=abs(q.y+.102*q.x*uArg+.16);
     eye*=1.-.24*smoothstep(.39,.94,seam);
@@ -58,9 +64,11 @@ vec3 eyeball(vec3 n){
     eye+=vec3(.025,.065,.142)*exp(-sq((uv.y+.26)/.15));
     vec3 refl=reflect(-V,n);
     eye+=vec3(.18,.215,.23)*pow(sat(dot(refl,normalize(vec3(.7,-.66,.23)))),8.);
-    eye+=vec3(1.06)*disc(length(uv-vec2(.165,-.24)),.135,.03);
-    eye+=vec3(.83)*disc(length(uv-vec2(.284,-.094)),.054,.021);
-    eye+=vec3(.72)*disc(length(uv-vec2(-.234,.157)),.038,.018);
+    // Reflection follows the window light in camera space, not the pupil.
+    vec2 lens=vec2(n.x,dot(n,vec3(0.,.91531,.40274)))-look*.19;
+    float sparkle=disc(length(lens-vec2(.179,-.254)),.137,.034)
+                 +.76*disc(length(lens-vec2(.312,-.099)),.056,.028);
+    eye+=vec3(sparkle+.19*exp(-sq(length(lens-vec2(-.18,.26))/.105)));
     return eye;
 }
 void main(){
@@ -80,22 +88,25 @@ void main(){
     float satin=0.;
     vec3 grain=Q;
     if(m==6){
-        float y=(Q.y-19.25+7.5*sq(Q.x/43.8))/24.5;
+        float q=Q.x/44.2;
+        float y=(Q.y-19.6+8.1*q*q-.72*q-.64*sin(q*3.2))/24.7;
         float x=Q.x/(47.6*(1.-.117*y));
         if(Q.z>0. && pow(abs(x),2.817)+pow(abs(y),2.691)<1.) discard;
         vec3 side=vec3(abs(Q.x),Q.yz);
-        occ-=.52*ao(side-vec3(38.,-18.,42.),14.);
+        occ-=.39*ao(side-vec3(38.,-19.,42.),14.);
         occ-=.13*ao(side-vec3(25.,-60.,-4.),22.);
         occ-=.09*ao(side-vec3(6.,45.,43.),24.);
-        occ-=.138*ao(vec3(Q.x,Q.y-63.,Q.z-24.),24.);
-        occ-=.14*ao(side-vec3(45.,80.,7.),19.);
-        occ-=.18*ao(side-vec3(47.,100.,16.),19.);
-        occ-=.16*smoothstep(108.,145.,Q.y);
+        occ-=.105*ao(vec3(Q.x,Q.y-60.,Q.z-30.),29.);
+        occ-=.082*ao(side-vec3(45.,80.,7.),19.);
+        occ-=.091*ao(side-vec3(47.,100.,16.),19.);
+        occ-=.085*smoothstep(121.,160.,Q.y);
+        occ-=.19*ao(Q-vec3(1.,132.,-59.),19.);
+        occ-=.16*ao(side-vec3(12.,165.,-6.),21.);
         base=mix(base,vec3(1.,.793,.734),.123*ao(side-vec3(40.,-8.,37.),14.));
-        float belly=length(vec2(Q.x/(31.+.062*(Q.y-113.)),(Q.y-112.)/38.5));
-        float pad=disc(belly,1.,.035)*smoothstep(-3.,12.,Q.z);
-        base=mix(base,mix(vec3(1.,.833,.751),vec3(.962,.682,.591),smoothstep(83.,157.,Q.y)),pad);
-        n=normalize(n+vec3(Q.x*.0068,(Q.y-110.)*.005,0.)*pad);
+        float belly=length(vec2(Q.x/(32.+.069*(Q.y-114.)),(Q.y-114.)/38.7));
+        float pad=disc(belly,1.,.035)*smoothstep(3.,18.,Q.z);
+        base=mix(base,mix(vec3(.996,.847,.797),vec3(.948,.734,.68),smoothstep(83.,157.,Q.y)),pad);
+        n=normalize(n+vec3(Q.x*.0031,(Q.y-110.)*.0026,0.)*pad);
         occ-=.035*exp(-sq((belly-1.04)/.057))*pad;
         satin=1.-pad*.72;
     }
@@ -107,7 +118,7 @@ void main(){
         gloss=.015;
     }
     if(m==8){
-        vec3 cavity=mix(vec3(.074,.016,.029),vec3(.31,.048,.069),smoothstep(-3.,40.,Q.y));
+        vec3 cavity=mix(vec3(.101,.028,.041),vec3(.32,.093,.097),smoothstep(-3.,40.,Q.y));
         cavity+=vec3(.094,.036,.036)*exp(-U.y*26.);
         cavity*=1.-.28*ao(vec3(abs(Q.x),Q.y,Q.z)-vec3(18.,8.,38.),14.);
         dst=vec4(cavity,1.);return;
@@ -125,11 +136,21 @@ void main(){
     }
     if(m==11){
         float k=(Q.y+38.)/51.;
-        float r=length(vec2((Q.x-1.45*sin(k*3.))/(20.1-7.3*k),k+.025));
-        float d=disc(r,.765,.026)*disc(-cos(U.x*TAU),-.03,.035);
-        base=mix(base,mix(vec3(1.,.817,.745),vec3(.957,.682,.612),smoothstep(-.65,.88,-k)),d);
-        occ*=1.-.117*d*smoothstep(.35,.81,r)-.185*smoothstep(-16.,16.,Q.y);
+        float r=length(vec2((Q.x-1.45*sin(k*3.))/(21.35-6.45*k),k+.025));
+        float d=disc(r,.792,.024)*disc(-cos(U.x*TAU),-.03,.035);
+        base=mix(base,mix(vec3(.995,.839,.777),vec3(.95,.733,.674),smoothstep(-.65,.88,-k)),d);
+        occ*=1.-.074*d*smoothstep(.35,.81,r)-.112*smoothstep(-16.,16.,Q.y);
         satin=1.-.67*d;
+    }
+    if(m==12){
+        float sole=smoothstep(175.,184.,Q.y);
+        occ-=.099+.143*sole+.20*ao(Q-vec3(6.,166.,-5.),21.);
+        occ-=.068*ao(Q-vec3(29.,154.,23.),12.);
+        satin=.91;
+    }
+    if(m==16){
+        occ-=.16*smoothstep(-5.,12.,Q.z);
+        satin=1.;
     }
     if(m==13){dst=vec4(eyeball(n),1.);return;}
     if(m==18||m==19){
@@ -139,34 +160,30 @@ void main(){
     }
     if(m==14) {
         float t=Q.z, side=uArg;
-        float wave=uLimb[1].w;
-        float e=exp(-sq((t-.319)/.041));
         float inside=sat(dot(n,normalize(vec3(-side,.17,.42))));
-        occ-=.074*e*inside;
-        occ-=.15*(1.-smoothstep(.0,.25,t));
-        occ-=.036*exp(-sq((t-.685)/.085));
-        occ-=.11*sat(n.y)*smoothstep(.32,.59,t);
-        if(t<.26) {
-            vec3 joinNormal=normalize(vec3(side*.71,-.21,.68));
-            n=normalize(mix(joinNormal,n,smoothstep(.02,.245,t)));
-        }
-        vec2 st=vec2(Q.x/.685,(t-.849)/.101);
-        float pad=disc(length(st),1.,.06)*smoothstep(.28,.88,Q.y);
+        occ-=.06*exp(-sq((t-.345)/.05))*inside;
+        occ-=.10*(1.-smoothstep(.0,.25,t));
+        occ-=.031*exp(-sq((t-.69)/.09));
+        occ-=.08*sat(n.y)*smoothstep(.32,.59,t);
+        float along=t<.845?(t-.845)/.155:sin((t-.845)*TAU/.62);
+        vec2 st=vec2(Q.x/.72,(along-.12)/.71);
+        float pad=disc(length(st),1.,.055)*smoothstep(.25,.88,Q.y);
         base=mix(base,peach,pad);
-        occ-=.23*ao(vec3(Q.x*uArg+1.,Q.y+.08,(t-.849)*10.),.55)*smoothstep(.66,.78,t);
-        occ-=.15*sat(Q.y)*smoothstep(.69,.84,t)*uLimb[2].w;
-        occ-=.067*smoothstep(303.,354.,P.y);
+        occ-=.16*ao(vec3(Q.x*uArg+1.,Q.y+.06,(t-.83)*10.),.55)*smoothstep(.66,.78,t);
+        occ-=.09*sat(Q.y)*smoothstep(.69,.84,t)*uLimb[2].w;
+        occ-=.036*smoothstep(337.,390.,P.y);
         grain=vec3(Q.xy*19.,Q.z*177.);
         satin=1.-pad*.85;
     }
     if(m==15) {
-        base=mix(base,peach,smoothstep(-.2,9.,Q.y)*.74);
-        occ-=.14*(1.-smoothstep(-11.,8.,Q.z));
+        base=mix(base,peach,smoothstep(-1.,6.,Q.y)*smoothstep(-6.,7.,Q.z));
+        occ-=.12*(1.-smoothstep(-10.,6.,Q.z));
         satin=.77;
     }
-    if(m==4){
-        base=mix(base,vec3(1.,.39,.102),uArg);
-        add+=uArg*vec3(.28,.13,.035);
+    if(m==4||m==5){
+        float press=m==5?U.x:uArg;
+        base=mix(base,vec3(1.,.39,.102),press);
+        add+=press*vec3(.28,.13,.035);
     }
     if(m==1)gloss=.19;
     if(satin>0.){
@@ -174,9 +191,10 @@ void main(){
         float fine=noise(grain*vec3(1.12,.74,1.05))-.5;
         float soft=noise(grain*.175)-.5;
         n=normalize(n+vec3(.025*fine,-.027*fine,.014*soft)*satin);
-        occ+=satin*(.036*fine+.012*soft);
-        add+=satin*.054*vec3(1.,.98,.954)*pow(1.-sat(dot(n,V)),2.);
+        occ+=satin*(.021*fine+.012*soft);
+        add+=satin*.034*vec3(1.,.98,.954)*pow(1.-sat(dot(n,V)),2.);
     }
+    occ=mix(occ,joinShade.y,joinShade.x);
     vec3 c=light(base,n,gloss)*occ+add;
     dst=vec4(c,1.);
 }

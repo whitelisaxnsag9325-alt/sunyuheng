@@ -77,7 +77,7 @@ namespace Bwaa
 
         readonly Gpu gpu;
         readonly int board, shadow, spill, mouse, left, right, roller, indicator, rimLight;
-        readonly int[] caps = new int[Count];
+        readonly int caps;
 
         // Loft a rounded rectangle through several profiles. Rounded edges
         // and the change from a bevel to a recessed well are real geometry.
@@ -278,7 +278,19 @@ namespace Bwaa
         {
             this.gpu = gpu;
             board = Case().Upload(gpu);
-            for (int i = 0; i < Count; i++) caps[i] = Keycap(i).Upload(gpu);
+            // A single static mesh replaces 65 draws. Reserve the unused UV
+            // on each cap for its index and pass the live pressures together.
+            var keys = new Mesh();
+            for (int i = 0; i < Count; i++) {
+                int first=keys.verts.Count;
+                keys.Add(Keycap(i),M.CreateTranslation(pos[i]));
+                for(int j=first;j<keys.verts.Count;j++) {
+                    Mesh.Node node=keys.verts[j];
+                    node.uv.X=i;
+                    keys.verts[j]=node;
+                }
+            }
+            caps=keys.Upload(gpu);
             mouse = MouseBase().Upload(gpu);
             var l = new Mesh(); var r = new Mesh();
             Shell(l,-1,-.17f,Mesh.Pi/2,Ivory,0);
@@ -341,12 +353,13 @@ namespace Bwaa
             Shade(p.MousePos+new V(0,30,1),37,48,.46f);
             gpu.Blend(false);
             gpu.Draw(board,M.CreateTranslation(center),0,0);
+            gpu.KeyPressures(p.Keys);
+            gpu.Draw(caps,M.Identity,5,Travel);
             float max = 0;
             for (int i = 0; i < Count; i++)
             {
                 float hit = p.Keys[i];
                 max = Math.Max(max,hit);
-                gpu.Draw(caps[i],M.CreateTranslation(pos[i]+V.UnitY*Travel*hit),4,hit);
                 if (hit > .02f)
                     gpu.Draw(rimLight,M.CreateScale(hit,hit,1)*M.CreateTranslation(pos[i].X,371.55f,178.2f),2,0);
             }

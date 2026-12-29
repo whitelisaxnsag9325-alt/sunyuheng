@@ -26,6 +26,7 @@ namespace Bwaa
         IntPtr instance, window, dc, rc;
         bool registered;
         int program, modelLocation, materialLocation, argLocation, stateLocation, torsoLocation, moodLocation, limbLocation;
+        int keyLocation;
         int width, height, scale;
         Target main, resolve;
         internal string Info { get; private set; }
@@ -53,6 +54,8 @@ namespace Bwaa
                 torsoLocation=UniformLocation(program,"uTorso");
                 moodLocation=UniformLocation(program,"uMood");
                 limbLocation=UniformLocation(program,"uLimb");
+                keyLocation=UniformLocation(program,"uKeys[0]");
+                if(keyLocation<0) throw new InvalidOperationException("Missing keycap pressure array.");
                 glEnable(0x0B71); // GL_DEPTH_TEST
                 glDepthFunc(0x0201); // GL_LESS
                 glDepthMask(1);
@@ -200,6 +203,9 @@ namespace Bwaa
         internal void Limb(Matrix4x4 points) {
             UniformMatrix4fv(limbLocation,1,0,(IntPtr)(&points));
         }
+        internal void KeyPressures(float[] pressure) {
+            fixed(float* data=pressure) Uniform1fv(keyLocation,pressure.Length,(IntPtr)data);
+        }
         internal void Draw(int mesh, Matrix4x4 model, int material, float arg)
         {
             Mesh m = meshes[mesh - 1];
@@ -322,6 +328,7 @@ namespace Bwaa
         delegate void SourceCall(int id,int count,ref IntPtr text,ref int length);
         delegate int LocationCall(int program,string name);
         delegate void FloatCall(int loc,float number);
+        delegate void FloatArrayCall(int loc,int count,IntPtr data);
         delegate void MatrixCall(int loc,int count,byte transpose,IntPtr data);
         delegate void GenerateCall(int count,out int id);
         delegate void BufferCall(int target,IntPtr size,IntPtr data,int usage);
@@ -338,6 +345,7 @@ namespace Bwaa
         SourceCall ShaderSource;
         LocationCall UniformLocation;
         FloatCall Uniform1f;
+        FloatArrayCall Uniform1fv;
         MatrixCall UniformMatrix4fv;
         GenerateCall GenVertexArrays, GenBuffers, GenFramebuffers, GenRenderbuffers;
         BufferCall BufferData;
@@ -369,6 +377,7 @@ namespace Bwaa
             ShaderSource = Load<SourceCall>("ShaderSource");
             UniformLocation = Load<LocationCall>("GetUniformLocation");
             Uniform1f = Load<FloatCall>("Uniform1f");
+            Uniform1fv = Load<FloatArrayCall>("Uniform1fv");
             UniformMatrix4fv = Load<MatrixCall>("UniformMatrix4fv");
             GenVertexArrays = Load<GenerateCall>("GenVertexArrays");
             GenBuffers = Load<GenerateCall>("GenBuffers");

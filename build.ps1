@@ -1,4 +1,4 @@
-param([switch]$Preview, [switch]$Test, [switch]$Measure)
+param([switch]$Preview, [switch]$Test, [switch]$Measure, [switch]$Turntable)
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -15,13 +15,19 @@ try {
         if ($LASTEXITCODE) { throw 'Input tests failed.' }
     }
     if ($Measure) {
-        foreach ($probe in @('Trajectory','Range')) {
+        foreach ($probe in @('Trajectory','ReachProbe','Range')) {
             $file = "bin\$probe.exe"
             & $compiler @options /target:exe "/main:Bwaa.$probe" "/out:$file" src\*.cs "tests\$probe.cs"
             if ($LASTEXITCODE) { throw "Could not compile $probe" }
             & ".\$file"
             if ($LASTEXITCODE) { throw "$probe failed" }
         }
+    }
+    if ($Turntable) {
+        & $compiler @options /target:exe /main:Bwaa.Turntable /out:bin\Turntable.exe src\*.cs tests\Turntable.cs
+        if ($LASTEXITCODE) { throw 'Could not compile Turntable.' }
+        & .\bin\Turntable.exe
+        if ($LASTEXITCODE) { throw 'Turntable checks failed.' }
     }
     if ($Preview) {
         & $compiler @options /target:exe /main:Bwaa.Preview /out:bin\Preview.exe src\*.cs tests\Preview.cs

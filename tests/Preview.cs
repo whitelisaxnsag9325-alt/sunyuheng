@@ -20,12 +20,17 @@ namespace Bwaa {
                 using(var surface=new Surface(size,size)){
                     Console.WriteLine(scene.Info);
                     var p=new Pose();
-                    p.Tick(0);p.Demo();
+                    // For repeating previews, start in the part of the idle
+                    // cycle that most closely matches the return from the wave.
+                    // Keep stills at t=0 for comparisons with older builds.
+                    int start=fps>0 ? 1400 : 0;
+                    for(int j=Math.Max(0,start-120);j<=start;j++)p.Tick(j/120.0);
+                    p.Demo();
                     var sw=Stopwatch.StartNew();
                     int total=0;
                     int minX=size, minY=size, maxX=0, maxY=0;
                     for(int i=0;i<900;i++){
-                        p.Tick(i/120.0);
+                        p.Tick((start+i)/120.0);
                         if(fps>0 ? i%(120/fps)!=0 : Array.IndexOf(new[]{0,82,241,333,451,555,704,760,816},i)<0)continue;
                         scene.Render(surface.Buffer,size,p);
                         {

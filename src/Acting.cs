@@ -7,17 +7,15 @@ namespace Bwaa
     // cheeks, jaw and ears settle after a key strike or a quick turn.
     internal sealed class Acting
     {
-        float lastTime,lastX, focus, gasp, smile, attention, curl, lag, left, right, breath;
-        internal float Jaw, Squint, Tilt, Reach, Push, EarL, EarR, Typing;
+        float lastX, focus, gasp, smile, attention, curl, lag, left, right, breath;
+        internal float Jaw, Squint, Tilt, Reach, Push, EarL, EarR, Typing, Strike, Shift, Pitch;
+        float previousHit, recoil, loading;
         internal M Values;
         static float F(float a,float b,float rate,float dt){return a+(b-a)*(1-(float)Math.Exp(-rate*dt));}
         static float Sat(float a){return Math.Max(0,Math.Min(1,a));}
         static float Sin(float a){return (float)Math.Sin(a);}
-        internal void Sample(Pose p){
+        internal void Sample(Pose p,float dt,double now){
             float t=p.Time;
-            float dt=Math.Min(.08f,Math.Max(0,t-lastTime));
-            if(lastTime>t || t==0){focus=gasp=smile=attention=lag=left=right=breath=Reach=Push=Typing=curl=lastX=0;}
-            lastTime=t;
             float click=Math.Max(p.Middle,Math.Max(p.Left,p.Right));
             float hit=0;
             for(int i=0;i<p.Keys.Length;i++)hit=Math.Max(hit,p.Keys[i]);
@@ -27,23 +25,33 @@ namespace Bwaa
             focus=F(focus,.77f*attention+.40f*p.Grip,7,dt);
             Typing=F(Typing,Sat(1.65f*attention)*(1-.8f*p.Grip),9,dt);
             smile=F(smile,.88f*click+.28f*movement,click>smile?18:5,dt);
+            // Respond to contact edges. Holding a key cannot repeatedly
+            // trigger a nod. A quick release drives a softer counter-motion.
+            float pressure=Math.Max(click,Math.Max(p.HitL,p.HitR));
+            loading=Sat(loading+Math.Max(0,pressure-previousHit));
+            previousHit=pressure;
+            loading=F(loading,0,12,dt);
+            recoil=F(recoil,loading,6,dt);
+            Strike=F(Strike,1.86f*loading-1.24f*recoil,28,dt);
+            Shift=F(Shift,p.HitR-p.HitL+.49f*(p.Lift(1)-p.Lift(-1)),12,dt);
+            Pitch=F(Pitch,p.Nod*(.92f-.48f*Typing)+.104f*Strike+.042f*p.Blink,15,dt);
             gasp=F(gasp,p.Bang,14,dt);
             curl=F(curl,p.Sway+.32f*(p.Lean-lag),6,dt);
             lag=F(lag,p.Lean,4.9f,dt);
             breath=F(breath,p.Breath,6,dt);
             Reach=F(Reach,p.Grip*(1-p.Joy),17,dt);
             Push=F(Push,Math.Max(0,p.HandR.X-60)*.0035f-Math.Max(0,-p.HandL.X-104)*.006f,13,dt);
-            left=F(left,p.Ear+(p.Lean-lag)*.49f-.19f*p.Joy,12,dt);
-            right=F(right,p.Ear*.89f+(p.Lean-lag)*.8f+.20f*p.Joy,8,dt);
-            EarL=left-.022f*breath-.08f*(float)Math.Exp(-Math.Pow(((t+2.1)%5.4-2.5)/.104,2));
-            EarR=right+.043f*breath;
-            Jaw=breath*1.47f + Sin(t*3.16f)*1.15f-14.8f*focus+4.3f*smile
-                +15.5f*p.Joy+4.8f*gasp+1.65f*attention*Sin(t*18);
+            left=F(left,p.Ear+(p.Lean-lag)*.59f-.167f*p.Joy-.22f*Strike,13,dt);
+            right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);
+            EarL=left-.04f*breath-.13f*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));
+            EarR=right+.056f*breath+.034f*Sin(3.7f*t+.57f);
+            Jaw=breath*2.24f+Sin(t*3.16f)*1.44f-14.6f*focus+6.1f*smile
+                +13.1f*p.Joy+5.6f*gasp-3.35f*Strike+1.85f*attention*Sin(t*18);
             Squint=Sat(.59f*focus+.44f*smile-.65f*p.Joy);
-            Tilt=curl*.39f+.041f*Sin(.86f*t+.41f);
-            float smirk=.85f*Sin(t*1.75f)+.62f*p.LookX+1.12f*smile;
+            Tilt=curl*.34f+.049f*Sin(.86f*t+.41f)+.054f*Shift;
+            float smirk=1.12f*Sin(t*1.75f)+.93f*p.LookX+1.6f*smile+1.48f*Shift;
             Values=new M(Jaw,smirk,Squint,smile,
-                p.Blink,Sat(p.Blink*.94f+.07f*Sin(p.Blink*3.14f)),attention,gasp,
+                p.Blink-p.LidBias,p.Blink+p.LidBias,attention,gasp,
                 EarL,EarR,breath,Reach,
                 focus,lag,p.Grip,click);
         }

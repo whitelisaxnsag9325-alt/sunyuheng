@@ -27,6 +27,8 @@ internal class Trajectory {
     }
     void Emit(string test){
         Console.WriteLine("{0,-14} hz={1} maxStep={2:F2} t={3:F3} minGap={4:F3} maxGripErr={5:F6} locked={6}",test,rate,maxStep,maxStamp,minGap,maxGripError,locked);
+        if(minGap<44.999f||maxGripError>.001f||float.IsNaN(maxStep))
+            throw new InvalidOperationException("Invalid spacing or mouse contact: "+test);
         minGap=float.PositiveInfinity;maxStep=maxGripError=0;maxStamp=0;locked=0;
     }
     void Keys() {
@@ -51,6 +53,8 @@ internal class Trajectory {
         Emit("singles");
         Console.WriteLine("keys={0}, strikes={1}, sampleCount={2}, maxErr={3:F5}, vk={4}, at={5:F4}, maxTimeTo90%={6:F1}ms, failed={7}",
                           seen.Count,impacts,contacts,maxKeyError,maxKey,maxSigned,maxTime*1000,failures);
+        if(failures!=0||seen.Count!=Desk.Count||maxKeyError>.001f)
+            throw new InvalidOperationException("Single-key contact failed at "+rate+" Hz");
         impacts=0;maxKeyError=0;
     }
     void Repeated() {

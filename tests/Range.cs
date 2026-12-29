@@ -14,7 +14,7 @@ namespace Bwaa {
             if(v[y*xend+x]<65)continue;
             if(y<minY){minY=y;which=label;}
             if(y>maxY)maxY=y;
-            if(y==0||y==b.Height-1){clipCount++;break;}
+            if(y==0||y==b.Height-1||x==3||x==xend-1){clipCount++;break;}
           }
         }
         if(save)b.Image.Save(Path.Combine(@"bin\poses",label+".png"),ImageFormat.Png);

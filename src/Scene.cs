@@ -10,10 +10,12 @@ namespace Bwaa
     {
         readonly Gpu gpu;
         readonly Desk desk;
-        readonly int skin,lip,throat,teeth,tongue,eye,lid,ear,thumb,shadow,arm,glint;
-        const int White=0xfffefb;
-        const int Peach=0xffc8b5;
-        const float DeskScale=.895f;
+        readonly int skin,lip,throat,teeth,tongue,eye,lid,ear,thumb,shadow,arm,glint,foot,tail;
+        const int White=0xfffdf9;
+        const int Peach=0xf4c7b9;
+        // Shared with the vertex shader, so pads, pressed switches and their
+        // occlusion planes always receive the same stage translation.
+        const float DeskScale=.895f, DeskDrop=25;
         static float Sin(float v){return (float)Math.Sin(v);}
         static float Cos(float v){return (float)Math.Cos(v);}
         static float Pow(float v,float p){return (float)Math.Pow(Math.Abs(v),p);}
@@ -31,9 +33,9 @@ namespace Bwaa
         internal Scene(){
             gpu=new Gpu(Read("bwaa.vert"),Read("bwaa.frag"));
             try {
-                skin=Sculpt(); lip=Muzzle(false); throat=Muzzle(true);
-                teeth=Incisors();tongue=Ball(new V(18.6f,9.1f,12.6f),0xe35066);
-                eye=Ball(new V(12.8f),0xffffff); ear=Shell();lid=Parametric(64,32);
+                skin=Sculpt(); foot=Foot();tail=Ball(new V(14.7f,15.5f,14.7f),White); lip=Muzzle(false); throat=Muzzle(true);
+                teeth=Incisors();tongue=Ball(new V(18.2f,9.8f,13.2f),0xb94850);
+                eye=Ball(new V(12.68f),0xffffff); ear=Shell();lid=Parametric(64,32);
                 arm=Parametric(44,92);
                 thumb=Ball(new V(7.6f,9.8f,14.6f),White);
                 var plane=new Mesh();
@@ -45,40 +47,9 @@ namespace Bwaa
                 desk=new Desk(gpu);
             }catch { gpu.Dispose(); throw; }
         }
-        void Arm(Pose p,M torso,int side){
-            V hand=side<0?p.HandL:p.HandR;
-            hand.X*=DeskScale;
-            float joy=p.Joy, grip=side>0?p.Grip*(1-joy):0;
-            float hit=side<0?p.HitL:p.HitR, touch=side<0?p.ContactL:p.ContactR;
-            V shoulder=V.Transform(new V(side*23.5f,82,-11),torso);
-            V delta=hand-shoulder;
-            float yaw=Math.Max(-.72f,Math.Min(.72f,delta.X*.0053f))*(1-joy)*(.99f-grip*.78f);
-            float pitch=.026f+joy*1.82f+hit*.045f+.11f*(1-touch);
-            M hm=M.CreateRotationX(pitch)*M.CreateRotationY(yaw)*R(side*(joy*.71f+.023f))*
-                     M.CreateTranslation(hand);
-            V wrist=V.Transform(new V(0,-3.3f,-20),hm);
-            float folded=Mesh.Clamp(1-(wrist-shoulder).Length()/162);
-            V elbow=V.Lerp(shoulder,wrist,.48f);
-            elbow.X+=side*(12+36*folded)*(1-.68f*joy);
-            elbow.Y+=7+6*folded+12*joy;
-            elbow.Z-=7+folded*7;
-            // Keep the inside reach in front of the near flank. Solving only
-            // in the image plane lets the wrist disappear behind the belly.
-            V center=V.Transform(new V(0,102,0),torso);
-            float inward=Mesh.Clamp((89-(wrist.X-center.X)*side)/70)*(1-joy);
-            float outside=side*(elbow.X-center.X);
-            elbow.X+=side*Math.Max(0,65-outside)*inward;
-            elbow.Z+=Math.Max(0,48-elbow.Z)*inward;
-            elbow.Y-=Math.Max(0,elbow.Z-22)*.19f*inward;
-            gpu.Limb(new M(shoulder.X,shoulder.Y,shoulder.Z,grip,elbow.X,elbow.Y,elbow.Z,joy,
-                           wrist.X,wrist.Y,wrist.Z,touch,hand.X,hand.Y,hand.Z,hit));
-            gpu.Draw(arm,hm,14,side);
-            M joint=M.CreateRotationY(-side*(.15f+grip*.25f))*R(-side*.18f)*T(-side*18.9f,-2.4f-joy*3.5f,6+grip*3);
-            gpu.Draw(thumb,joint*hm,15,side);
-        }
         M EarBase(int side){
-            float angle=side*(side<0?.301f:.438f)+(side<0?earLeft:earRight);
-            return M.CreateRotationY(side*.16f)*R(angle)*T(22*side,-58,-5);
+            float angle=side*(side<0?.322f:.436f)+(side<0?earLeft:earRight);
+            return M.CreateRotationY(side*.16f)*R(angle)*T(22*side,-57,-5);
         }
         float earLeft,earRight;
         // Support of the ear in screen Y. Allow for the raised outer rim,
@@ -88,36 +59,51 @@ namespace Bwaa
             float cap=(float)Math.Sqrt(625*x*x+2601*y*y+225*z*z);
             return m.M42+.44f*m.M43-38*y-cap-5*Math.Abs(x)-13*Math.Abs(z);
         }
-        internal void Render(IntPtr dst,int size,Pose p){
+        internal void Render(IntPtr dst,int size,Pose p,bool props=true,float orbit=0){
             gpu.Begin(size,size,2);
             Acting acting=p.Expression;
             float reach=acting.Reach;
-            float cx=-16+p.Lean*32+reach*18+acting.Push*8;
-            float cy=201-2.15f*p.Breath-13*p.Bang+reach*2;
-            float turn=p.Lean*(1.28f-.55f*acting.Typing)+.06f*Sin(p.Time*1.5f)+.026f;
-            M rest=S(1.231f,1.108f,1.221f);
+            float beat=acting.Strike;
+            float cx=-16+22*p.Lean+reach*14+acting.Push*8+acting.Shift*3;
+            float cy=194-3.25f*p.Breath-14*p.Bang+reach*2+4*beat;
+            float turn=p.Lean*(1.33f-.51f*acting.Typing)+.049f*Sin(p.Time*1.5f)+.026f;
+            // Pivot below the jaw. Filtering the movement of this pivot separately
+            // from the eyes keeps a quick look from translating the whole neck.
+            M rest=S(1.177f,1.075f,1.15f);
             M view=M.CreateRotationX(.4145f);
-            M face=rest*M.CreateRotationY(turn)*M.CreateRotationX(-p.Nod*(.89f-.44f*acting.Typing)-.064f*acting.Typing)*
-                   R((p.Sway+acting.Tilt)*(1-.53f*acting.Typing)+.042f*reach)*view*T(cx,cy+9.68f,-28);
+            M rotate=M.CreateRotationY(turn)*M.CreateRotationX(-acting.Pitch-.058f*acting.Typing)*
+                     R((p.Sway+acting.Tilt)*(1-.39f*acting.Typing)+.035f*reach);
+            M face=rest*T(0,-40,0)*rotate*T(0,40,0)*view*
+                   T(cx,cy*.8378f+56.38f,cy*.36863f-128.14f);
             earLeft=acting.EarL;earRight=acting.EarR;
             float edge=Math.Min(EarTop(EarBase(-1)*face),EarTop(EarBase(1)*face));
             float gap=10-edge;
             float shift=.5f*(gap+(float)Math.Sqrt(gap*gap+9));
             face.M42+=shift;cy+=shift;
-            // The pelvis remains behind the middle of the keyboard. The chest
-            // pivots from that support as the shoulder carries the forearm.
-            M torso=T(0,-136,0)*S(1.248f,1.121f+p.Breath*.006f,1.201f)*
-                    M.CreateRotationY(-.15f*reach)*R(.12f*reach+.04f*acting.Push)*view*
-                    T(-16+12*reach+acting.Push*9,365.1f-5*p.Bang,2);
+            // Planted lower legs and a breathing chest share a bind pose.
+            // Weights fade out across the hips; the feet never slide on turns.
+            M pelvis=T(0,-136,0)*S(1.183f,1.07f,1.155f)*view*T(-16,344,2);
+            float roll=.107f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
+            M torso=T(0,-136,0)*S(1.183f+.012f*p.Breath,1.07f+.017f*p.Breath+.082f*p.Bang-.033f*beat,1.155f)*
+                    M.CreateRotationY(.13f*reach+.24f*p.Lean)*R(roll)*view*
+                    T(-16+5*reach+acting.Push*4,344-3*p.Bang,2);
             float glance=acting.Typing*.68f;
             float keys=(p.HandL.X+p.HandR.X+67)/205;
             gpu.State(new M(p.LookX*(1-glance)+keys*glance,p.LookY*(1-glance)+.66f*glance,p.Blink,p.Joy, p.Bang,p.Flare,p.Breath,p.Time,
-                p.HandL.X,p.HandL.Y,p.HandL.Z,p.ContactL,p.HandR.X,p.HandR.Y,p.HandR.Z,p.ContactR));
+                Cos(orbit),Sin(orbit),orbit==0?0:1,0,p.Wave(-1),p.Wave(1),DeskDrop,DeskScale));
             gpu.Rig(torso,acting.Values);
-            gpu.Blend(true);
-            gpu.Draw(shadow,S(260,1,130)*T(-13,388,-8),3,.26f);
-            gpu.Blend(false);
+            gpu.Limb(pelvis);
+            if(props){
+                gpu.Blend(true);
+                gpu.Draw(shadow,S(250,1,105)*T(-16,405-DeskDrop,0),3,.21f);
+                for(int i=-1;i<=1;i+=2)
+                    gpu.Draw(shadow,S(94,1,52)*T((-16+i*32)/DeskScale,405-DeskDrop,0),3,.46f);
+                gpu.Blend(false);
+            }
             gpu.Draw(skin,face,6,0);
+            for(int i=-1;i<=1;i+=2)
+                gpu.Draw(foot,S(i,1,1)*pelvis,12,i);
+            gpu.Draw(tail,T(2+2*acting.Shift,132-1.4f*p.Breath,-64)*pelvis,16,0);
             for(int side=-1;side<=1;side+=2) {
                 M baseEar=EarBase(side)*face;
                 gpu.Draw(ear,baseEar,11,side);
@@ -125,13 +111,14 @@ namespace Bwaa
             gpu.Draw(throat,face,8,0);
             gpu.Draw(lip,face,7,0);
             gpu.Draw(teeth,face,9,0);
-            gpu.Draw(tongue,M.CreateRotationX(-.19f)*R(.096f)*T(1.6f,35.5f,32.8f)*face,10,0);
+            gpu.Draw(tongue,M.CreateRotationX(-.19f)*R(.085f)*T(-1.6f,36.9f,32.8f)*face,10,0);
             for(int side=-1;side<=1;side+=2) {
-                M center=T(side*38.35f,-23.9f+side*.35f,45.9f)*face;
+                M center=side<0 ? S(.982f,.992f,.99f)*T(-38.42f,-25.05f,47.7f)*face
+                                : T(39.04f,-24.18f,47.14f)*face;
                 gpu.Draw(eye,center,13,side);
                 gpu.Draw(lid,center,18,side);
                 gpu.Draw(lid,center,19,side);
-                if(p.Flare>.01f){
+                if(props && p.Flare>.01f){
                     for(int i=0;i<3;i++){
                         float h=p.Flare*(i==1?1:.7f);
                         float a=side*(1.008f+.353f*i);
@@ -139,7 +126,7 @@ namespace Bwaa
                     }
                 }
             }
-            desk.Draw(p);
+            if(props)desk.Draw(p);
             Arm(p,torso,-1); Arm(p,torso,1);
             gpu.End(dst);
         }

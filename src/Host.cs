@@ -157,7 +157,7 @@ namespace Bwaa
         NotifyIcon tray;
         ContextMenuStrip menu;
         Font menuFont, titleFont;
-        bool listening, linked = true, pass, stopped, arrange, pressing, dragging, aimed;
+        bool listening, linked = true, pass, stopped, arrange, pressing, dragging, aimed, idle;
         int logicalSize = 320, side;
         Point origin, previous, press, grab, tap;
         int grabbedSize;
@@ -237,6 +237,7 @@ namespace Bwaa
         void HidePet()
         {
             FinishPress(false);
+            time.Stop();
             Hide();
             SyncInput();
             clock.Set(0);
@@ -245,7 +246,13 @@ namespace Bwaa
         {
             if (stopped || clock == null) return;
             if (pass) TogglePass();
-            if (!Visible) Show();
+            if (!Visible)
+            {
+                // Resume the same animation clock. A demo requested from the
+                // hidden tray must not consume the time spent hidden.
+                time.Start();
+                Show();
+            }
             arrange = true;
             SyncInput();
             clock.Set(ActiveRate);
@@ -364,6 +371,14 @@ namespace Bwaa
             int action = Native.Action(packet, out vk, out delta, out device, out physical);
             double t = time.Elapsed.TotalSeconds;
             bool ui = menu.Visible || t < muteUntil;
+            if (idle && !ui)
+            {
+                // Start the first stroke at packet arrival. Otherwise up to
+                // 33 ms of idle time is counted as motion on the first frame.
+                // Only advance once, even with a high polling rate mouse.
+                idle = false;
+                pose.Tick(t);
+            }
             if (action == Native.KeyMake || action == Native.KeyBreak)
                 switches.Key(device, physical, vk, action == Native.KeyMake, ui, t);
             else if (action != 0)
@@ -401,7 +416,8 @@ namespace Bwaa
             if (listening) switches.Reconcile(t, isDown);
             pose.Tick(t);
             Present();
-            clock.Set(pressing || pose.Busy ? ActiveRate : IdleRate);
+            idle = !pressing && !pose.Busy;
+            clock.Set(idle ? IdleRate : ActiveRate);
         }
         void Present()
         {

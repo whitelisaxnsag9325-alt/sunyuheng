@@ -153,6 +153,33 @@ namespace Bwaa
             Check(!pose.Busy,"Return to idle frame rate");
         }
 
+        static void Cycles()
+        {
+            foreach (int rate in new[] { 30, 120 })
+            {
+                var p = new Pose();
+                int closures=0;
+                bool shut=false;
+                for(int i=0; i<rate*11; i++){
+                    p.Tick(i/(double)rate);
+                    bool both=p.Expression.Values.M21==1 && p.Expression.Values.M22==1;
+                    if(both && !shut) closures++;
+                    shut=both;
+                }
+                Check(closures==3,"Both eyes seal on each resting blink");
+            }
+            var pet=new Pose();
+            double wrap=200*Math.PI;
+            for(int i=-240;i<0;i++)pet.Tick(wrap+i/120.0);
+            float ear=pet.Expression.EarR, jaw=pet.Expression.Jaw;
+            pet.Tick(wrap);
+            Check(Math.Abs(ear-pet.Expression.EarR)<.02 && Math.Abs(jaw-pet.Expression.Jaw)<.2,
+                  "Periodic clock does not reset the expression");
+            pet=new Pose();pet.Tick(0);pet.Demo();
+            for(int i=1;i<=852;i++)pet.Tick(i/120.0);
+            Check(pet.Grip<.001 && pet.ContactL>.999 && pet.ContactR>.999,
+                  "Both hands return to home keys before demo ends");
+        }
         [STAThread]
         static int Main()
         {
@@ -164,6 +191,7 @@ namespace Bwaa
                 HitTest();
                 new InputTests().Animation();
                 new InputTests().Interaction();
+                Cycles();
                 Console.WriteLine("Passed {0} offline input and animation checks.", passed);
                 return 0;
             }
