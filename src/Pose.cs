@@ -7,21 +7,33 @@ namespace Bwaa
     // with the action; there is no text conversion, input log or foreground query.
     internal sealed class Pose
     {
+        internal readonly Acting Expression=new Acting();
         internal readonly float[] Keys = new float[Desk.Count];
         readonly bool[] held = new bool[256];
         readonly int[] count = new int[Desk.Count];
         readonly double[] until = new double[Desk.Count];
+        readonly double[] impact = new double[Desk.Count];
+        readonly double[] rebound = new double[Desk.Count];
+        readonly float[] travel = new float[Desk.Count];
         readonly double[] tap = new double[3];
+        readonly double[] click = new double[3];
+        readonly float[] push = new float[3];
         readonly int[] rest = { Desk.KeyIndex(0x46), Desk.KeyIndex(0xba) };
         readonly int[] target = { Desk.KeyIndex(0x46), Desk.KeyIndex(0xba) };
         readonly double[] strike = { -10, -10 };
-        readonly float[] lift = new float[2];
+        readonly Flight left = new Flight(), right = new Flight();
+        const int MouseSeat = -1, Raised = -2;
+        const float Split = -64.5f;
+        static readonly V Pad = new V(0,17,0);
+        double rolled = -10;
         internal V MousePos, HandL, HandR;
+        internal float ContactL=1, ContactR=1, HitL, HitR, Rolling;
         internal float Left, Right, Middle, Scroll, Breath, Bang, Joy, Flare, Blink, Lean, Nod, Sway, Grip, Ear, LookX, LookY, Time;
-        internal bool Busy { get { return demo || now < activeTo || now < surprised + 1.45; } }
+        internal bool Busy { get { return demo || now < activeTo || now < surprised + 1.45
+                                     || now < left.End || now < right.End; } }
         int buttons, step;
         float x,y, sx,sy, speed, wheel, energy, flick, shock;
-        double now, lastMove=-10, lastKey=-10, surprised=-10, activeTo, origin, settle=-10;
+        double now, lastMove=-10, surprised=-10, activeTo, origin, settle=-10;
         bool demo, firstAim=true;
         static float Sin(double a) {return (float)Math.Sin(a);}
         static float Sat(double a){return (float)Math.Max(0,Math.Min(1,a));}
@@ -30,8 +42,9 @@ namespace Bwaa
         static float Follow(float a,float b,float rate,float dt){return Mix(a,b,1-(float)Math.Exp(-dt*rate));}
         static float Pulse(double t,double peak,double width){double f=(t-peak)/width;return (float)Math.Exp(-f*f);}
         internal Pose() {
-            HandL=Desk.KeyPos(rest[0])-new V(0,17,0);
-            HandR=Desk.KeyPos(rest[1])-new V(0,17,0);
+            HandL=Desk.KeyPos(rest[0])-Pad;
+            HandR=Desk.KeyPos(rest[1])-Pad;
+            left.key=rest[0];right.key=rest[1];
             MousePos=new V(148,350,120);
         }
         internal void Aim(float a,float b) {
@@ -40,17 +53,23 @@ namespace Bwaa
             if(!firstAim && move>.00015f){
                 lastMove=now;activeTo=now+1.25;
                 speed=Math.Max(speed,Sat(move*6));
+                if(move>.035f && now-surprised>.12)ResumeWork();
             }
             firstAim=false;x=a;y=b;
         }
         internal void Mouse(int state,int delta) {
             if (demo) return;
             for(int j=0;j<3;j++) if(((state&~buttons)&(1<<j))!=0) {
-                tap[j]=now+.093;shock=.65f;
+                click[j]=MouseArrival();
+                tap[j]=click[j]+.093;shock=.65f;
             }
             if(state!=0 || delta!=0) ResumeWork();
-            if(delta!=0) {wheel+=Math.Max(-6,Math.Min(6,delta/120f));flick+=Math.Sign(delta)*.34f;}
-            buttons=state;lastMove=now+.08;activeTo=now+1.5;
+            if(delta!=0) {
+                wheel+=Math.Max(-6,Math.Min(6,delta/120f));
+                flick=Math.Max(-1,Math.Min(1,flick+Math.Sign(delta)*.34f));
+                rolled=MouseArrival();
+            }
+            buttons=state;lastMove=now;activeTo=now+1.5;
         }
         internal void Key(int vk,bool down){
             if(demo || vk<1 || vk>255 || held[vk]==down)return;
@@ -60,19 +79,21 @@ namespace Bwaa
             count[k]++;
             ResumeWork();
             V at=Desk.KeyPos(k);
-            int hand=at.X < -49 || (buttons!=0 && at.X<0) ? 0 : 1;
+            int hand=at.X < Split || buttons!=0 ? 0 : 1;
             target[hand]=k;
             strike[hand]=now;
-            until[k]=now+.125;
+            impact[k]=now+KeyTime(hand,at-Pad);
+            until[k]=impact[k]+.074;
             energy=Sat(energy+.35f);
             shock=1;
-            lastKey=now;activeTo=now+1.4;
+            activeTo=now+1.4;
         }
         internal void ResetInput(){
             Array.Clear(held,0,held.Length);Array.Clear(count,0,count.Length);
             Array.Clear(until,0,until.Length);Array.Clear(tap,0,3);
-            buttons=0;demo=false;firstAim=true;lastMove=lastKey=-10;surprised=-10;
+            buttons=0;demo=false;firstAim=true;lastMove=rolled=-10;surprised=-10;
             strike[0]=strike[1]=-10;energy=0;activeTo=now+.6;
+            target[0]=rest[0];target[1]=rest[1];
         }
         void ResumeWork(){
             if(now<surprised+1.1 && settle<surprised)settle=now;
@@ -102,43 +123,157 @@ namespace Bwaa
             if(a>=5.59 && step<16){x=y=0;Surprise();step=16;}
             demo=true;
         }
-        float Press(int mask,int i,float old,float dt){
-            return Follow(old,(buttons&mask)!=0 || now<tap[i] ? 1 : 0,48,dt);
+        // A press has a finite contact time. The cap begins its travel at
+        // touchdown, even when make and break arrive between rendered frames.
+        float Switch(ref float phase,double start,double stop,bool heldDown,float dt,double travelTime) {
+            double from=now-dt, a=Math.Max(from,Math.Min(now,start));
+            double b=heldDown?now:Math.Max(a,Math.Min(now,stop));
+            phase=Sat(phase-(a-from)/.049);
+            phase=Sat(phase+(b-a)/travelTime);
+            phase=Sat(phase-(now-b)/.049);
+            return Smooth(phase);
         }
-        V Reach(int side,V current,float dt){
-            int i=target[side];
-            double age=now-strike[side];
-            if(age>.85 && count[i]==0) i=rest[side];
-            float k=Keys[i];
-            V aim=Desk.KeyPos(i);
-            float up=14*Pulse(age,.021,.024);
-            lift[side]=Follow(lift[side],up,65,dt);
-            aim.Y+=-16.8f+k*Desk.Travel-lift[side];
-            float press=Math.Max(Left,Math.Max(Right,Middle));
-            if(side==1) {
-                V m=MousePos+new V(6*(Right-Left),-16.1f+3.3f*press,-6+3*press+flick*3);
-                aim=V.Lerp(aim,m,Grip);
-                aim.Y-=30*4*Grip*(1-Grip);
+        float Press(int i,float dt) {
+            return Switch(ref push[i],click[i],tap[i],(buttons&(1<<i))!=0,dt,.043);
+        }
+        double KeyTime(int side,V to) {
+            V hand=side==0 ? HandL : HandR;
+            float d=V.Distance(hand,to);
+            if(hand.Y<280) return .111+.00022*d;
+            if(side==1 && Grip>.12f)return .083+.00043*d;
+            return .042+.00040*d;
+        }
+        double MouseArrival() {
+            if(right.key==MouseSeat)return Math.Max(now,right.End);
+            return now+MouseTime();
+        }
+        double MouseTime() {return .091+.00044*V.Distance(HandR,MousePos-Pad);}
+
+        // A finite wrist arc starts at the last rendered pose, carrying the
+        // incoming velocity into a new target on interruption. The moving end
+        // point is sampled every frame. At t=1 it owns the hand exactly.
+        sealed class Flight
+        {
+            internal V velocity;
+            V origin, tangent;
+            double start=-10, duration=.01, beat=-10;
+            float offset, rise, bend, fromGrip, fromContact, fromHit;
+            internal int key;
+            internal double End {get{return start+duration;}}
+            internal float contact=1, grip, hit;
+            internal V Sample(int goal, double stamp, float bias, V current, V dest,
+                              float pressure, double time, double previous, double span, int side) {
+                if(goal!=key || stamp!=beat || Math.Abs(bias-offset)>.01f) {
+                    bool large=goal==Raised || key==Raised;
+                    bool carry=goal==MouseSeat || key==MouseSeat;
+                    float d=V.Distance(current,dest);
+                    bool yielding=goal==key && stamp==beat;
+                    if(yielding)span=.049+.00024*d;
+                    origin=current; tangent=velocity;
+                    fromGrip=grip;fromContact=contact;fromHit=hit;
+                    // Raise before crossing a rim; on the return from a
+                    // celebration make a small outward sweep instead.
+                    rise=large?11 : carry?22+.061f*d : yielding?4.3f:Math.Min(22,7.4f+.092f*d);
+                    bend=large?side*17:0;
+                    key=goal;beat=stamp;offset=bias;
+                    start=previous;duration=Math.Max(.035,span);
+                }
+                float t=Sat((time-start)/duration);
+                float q=Smooth(t),h=16*t*t*(1-t)*(1-t);
+                float carryV=(float)((time-start)*Math.Exp(-(time-start)/.015))*(1-t)*(1-t);
+                V p=V.Lerp(origin,dest,q)+tangent*carryV;
+                p+=new V(bend,-rise,goal==Raised?-6:rise*.24f)*h;
+                grip=Mix(fromGrip,goal==MouseSeat?1:0,q);
+                float depart=1-Smooth(t/.27),land=goal==Raised?0:Smooth((t-.77)/.23);
+                contact=fromContact*depart+land;
+                hit=fromHit*depart+pressure*land;
+                return p;
             }
-            float rate=age<.2 ? 55 : 27;
-            V v=V.Lerp(current,aim,1-(float)Math.Exp(-dt*rate));
-            return v;
         }
-        V armL, armR;
+
+        int KeyboardGoal(int side) {
+            int i=target[side];
+            if(now-strike[side]>.81 && count[i]==0)return rest[side];
+            return i;
+        }
+        V Plan(Flight path, int side,int key,float bias,V hand,double previous) {
+            V dest;
+            double span,stamp=-10;
+            float pressure=0;
+            if(key==Raised) {
+                double a=now-surprised;
+                dest=side==0 ? new V(-161-15*Sin(14*a),208-34*Bang,40)
+                             : new V(132+12*Sin(14*a),213-41*Bang,38);
+                span=.213;stamp=surprised;
+            } else if(key==MouseSeat) {
+                dest=Desk.MouseContact(this)-Pad;
+                pressure=Math.Max(Left,Math.Max(Right,Middle));
+                span=MouseTime();
+            } else {
+                pressure=Keys[key];
+                dest=Desk.KeyPos(key)-Pad+new V(bias,Desk.Travel*pressure,0);
+                if(key==target[side])stamp=strike[side];
+                span=stamp>previous-.002 ? impact[key]-previous : .132;
+                if(path.key==MouseSeat && stamp<previous-.002)span=.179;
+            }
+            if(path.key==Raised && key!=Raised)
+                span=settle>=surprised?Math.Max(span,.129):.309;
+            V result=path.Sample(key,stamp,bias,hand,dest,pressure,now,previous,span,2*side-1);
+            if(key>=0 && rebound[key]>0 && now<rebound[key]+.084 && pressure==0) {
+                float t=Sat((now-rebound[key])/.084);
+                float bounce=16*t*t*(1-t)*(1-t)*path.contact;
+                result.Y-=1.56f*bounce;
+                path.contact*=1-.58f*bounce;
+            }
+            return result;
+        }
+        void Hands(double previous,float dt) {
+            bool raised=now-surprised<.725 && settle<surprised;
+            bool grip=buttons!=0 || (lastMove>strike[1] && now-lastMove<2.8
+                                    && (now-strike[1]>.11 || now<tap[0] || now<tap[1] || now<tap[2]));
+            int l=raised ? Raised : KeyboardGoal(0);
+            int r=raised ? Raised : grip ? MouseSeat : KeyboardGoal(1);
+            if(l>=0 && r>=0 && Desk.KeyPos(l).X>=Split) l=rest[0];
+            float dxL=0,dxR=0;
+            if(l>=0 && r>=0) {
+                // Adjacent simultaneous switches are covered by the inward
+                // edges of the pads. For alternating strokes the resting
+                // hand yields so the striker can land on the switch centre.
+                float shortfall=Math.Max(0,45-(Desk.KeyPos(r).X-Desk.KeyPos(l).X));
+                float share=Math.Abs(strike[0]-strike[1])<.031 ? .5f : strike[0]>strike[1]?0:1;
+                dxL=-shortfall*share;dxR=shortfall*(1-share);
+            }
+            V a=Plan(left,0,l,dxL,HandL,previous);
+            V b=Plan(right,1,r,dxR,HandR,previous);
+            float gap=45-(b.X-a.X);
+            if(gap>0) {
+                float share=.5f+.5f*(right.contact-left.contact);
+                a.X-=gap*share;b.X+=gap*(1-share);
+            }
+            if(dt>0) {
+                left.velocity=(a-HandL)/dt;right.velocity=(b-HandR)/dt;
+            }
+            HandL=a;HandR=b;
+            ContactL=left.contact;ContactR=right.contact;
+            HitL=left.hit;HitR=right.hit;Grip=right.grip;
+        }
         internal void Tick(double time) {
             float dt=(float)Math.Max(0,Math.Min(.08,time-now));
+            double previous=now;
             now=time; Time=(float)(time%3600);
             if(demo)Play(now-origin);
-            if(armL==V.Zero){armL=HandL;armR=HandR;}
-            Left=Press(1,0,Left,dt);Right=Press(2,1,Right,dt);Middle=Press(4,2,Middle,dt);
-            Scroll=Follow(Scroll,wheel,17,dt);flick=Follow(flick,0,8,dt);
-            for(int i=0;i<Keys.Length;i++)
-                Keys[i]=Follow(Keys[i],count[i]>0 || now<until[i] ? 1 : 0,now<until[i]?46:21,dt);
+            Left=Press(0,dt);Right=Press(1,dt);Middle=Press(2,dt);
+            Rolling=Follow(Rolling,now>=rolled && now-rolled<.12?1:0,25,dt);
+            if(now>=rolled)Scroll=Follow(Scroll,wheel,17,dt);
+            flick=Follow(flick,0,8,dt);
+            for(int i=0;i<Keys.Length;i++) {
+                float old=Keys[i];
+                Keys[i]=Switch(ref travel[i],impact[i],until[i],count[i]>0,dt,.022);
+                if(old>0 && Keys[i]==0)rebound[i]=now;
+            }
             energy=Follow(energy,0,2.6f,dt);
             shock=Follow(shock,0,13,dt);
             speed=Follow(speed,0,6,dt);
-            float gripping=buttons!=0 || (lastMove>lastKey && now-lastMove<2.8) ? 1 : 0;
-            Grip=Follow(Grip,gripping,gripping>0?21:26,dt);
             double a=now-surprised;
             float free=settle>=surprised ? 1-Smooth((now-settle)/.18) : 1;
             Joy=Smooth(a/.18)*Smooth((1.09-a)/.35)*free;
@@ -156,15 +291,8 @@ namespace Bwaa
             Nod=sy*.131f+energy*.113f+.107f*shock-.1f*Bang;
             Sway=.057f+.034f*Sin(now*1.94)+.062f*sx+Joy*.139f*Sin(a*13.2);
             Ear=Sin(now*2.7)*.025f+.095f*speed+.075f*flick+.07f*shock+.18f*Joy*Sin(a*17);
-            armL=Reach(0,armL,dt);armR=Reach(1,armR,dt);
-            // Separate the palms on adjacent keys without changing which caps light up.
-            float gap=43-(armR.X-armL.X);
-            if(gap>0 && Math.Abs(armL.Z-armR.Z)<42) {
-                float wt=strike[0]>strike[1] ? .16f : .84f;
-                armL.X-=gap*wt; armR.X+=gap*(1-wt);
-            }
-            HandL=V.Lerp(armL,new V(-161-15*Sin(14*a),208-34*Bang,40),Joy);
-            HandR=V.Lerp(armR,new V(132+12*Sin(14*a),213-41*Bang,38),Joy);
+            Hands(previous,dt);
+            Expression.Sample(this);
         }
     }
 }

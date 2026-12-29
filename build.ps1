@@ -1,4 +1,4 @@
-param([switch]$Preview, [switch]$Test)
+param([switch]$Preview, [switch]$Test, [switch]$Measure)
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -13,6 +13,15 @@ try {
         if ($LASTEXITCODE) { throw 'Test build failed.' }
         & .\bin\InputTests.exe
         if ($LASTEXITCODE) { throw 'Input tests failed.' }
+    }
+    if ($Measure) {
+        foreach ($probe in @('Trajectory','Range')) {
+            $file = "bin\$probe.exe"
+            & $compiler @options /target:exe "/main:Bwaa.$probe" "/out:$file" src\*.cs "tests\$probe.cs"
+            if ($LASTEXITCODE) { throw "Could not compile $probe" }
+            & ".\$file"
+            if ($LASTEXITCODE) { throw "$probe failed" }
+        }
     }
     if ($Preview) {
         & $compiler @options /target:exe /main:Bwaa.Preview /out:bin\Preview.exe src\*.cs tests\Preview.cs

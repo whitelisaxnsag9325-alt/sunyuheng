@@ -228,6 +228,14 @@ namespace Bwaa
             return m;
         }
 
+        static V Dome(int side, float a, float b, float inset)
+        {
+            float t = Mesh.Sin(b), f = Mesh.Cos(b), s = Mesh.Sin(a);
+            float x = (29.5f-inset)*s*f*(1-.07f*t);
+            x += side*.91f*(1-Math.Abs(s))*Math.Min(1,4*f);
+            return new V(x,21.3f-(21.7f-inset)*Mesh.Cos(a)*f*(1-.14f*t),(42-inset)*t);
+        }
+
         static void Shell(Mesh m, int side, float from, float to, int rgb, float inset)
         {
             // The buttons meet along a narrow valley. A darker continuous
@@ -235,11 +243,7 @@ namespace Bwaa
             m.Grid(side == 0 ? 36 : 20,22,(u,v) =>
             {
                 float a = (side == 0 ? u*2-1 : side < 0 ? u-1 : u)*Mesh.Pi*.5f;
-                float b = from+(to-from)*v;
-                float t = Mesh.Sin(b), f = Mesh.Cos(b), s = Mesh.Sin(a);
-                float x = (29.5f-inset)*s*f*(1-.07f*t);
-                x += side*.91f*(1-Math.Abs(s))*Math.Min(1,4*f);
-                return new V(x,21.3f-(21.7f-inset)*Mesh.Cos(a)*f*(1-.14f*t),(42-inset)*t);
+                return Dome(side,a,from+(to-from)*v,inset);
             },(u,v) => rgb);
         }
 
@@ -299,15 +303,31 @@ namespace Bwaa
         {
             gpu.Draw(shadow,M.CreateScale(width,1,depth)*M.CreateTranslation(center),3,strength);
         }
-        void Contact(V hand)
+        void Contact(V hand, float contact)
         {
-            if (hand.X < -188 || hand.X > 85 || hand.Z < 60 || hand.Z > 178) return;
+            float edge = Mesh.Clamp(Math.Min(Math.Min(hand.X+191,89-hand.X),
+                                    Math.Min(hand.Z-53,184-hand.Z))/14);
             float h = Mesh.Clamp((339-hand.Y)/60);
-            Shade(new V(hand.X,349.1f,hand.Z),33+12*h,44+12*h,.42f*(1-h));
+            if (edge > 0 && h < 1)
+                Shade(new V(hand.X,349.1f,hand.Z),33+12*h,44+12*h,(.27f+.22f*contact)*(1-h)*edge);
         }
         static M Button(float press, M body)
         {
             return M.CreateRotationX(-.11f*press,new V(0,18,-7))*body;
+        }
+        // The wrist rolls from the back of the shell onto the pressed switch.
+        // Use the same surface, hinge and roller dimensions as the render.
+        internal static V MouseContact(Pose p)
+        {
+            float pressure = Math.Max(p.Left,p.Right);
+            float side = p.Right-p.Left;
+            float angle = -.26f + .50f*pressure;
+            V shell = Dome(0,.348f*side,angle,0);
+            shell.X += .91f*side*(1-Math.Abs(Mesh.Sin(.348f*side)));
+            float seam = Mesh.Clamp((angle+.21f)/.12f);
+            shell = V.Transform(shell,Button(pressure*seam*seam*(3-2*seam),M.Identity));
+            V wheel = new V(0,6.8f+2.3f*p.Middle-7.56f,17);
+            return p.MousePos + V.Lerp(shell,wheel,Math.Max(p.Middle,p.Rolling));
         }
         internal void Draw(Pose p)
         {
@@ -342,12 +362,13 @@ namespace Bwaa
             M spin = M.CreateRotationX(p.Scroll*.52f)*M.CreateTranslation(0,6.8f+2.3f*p.Middle,17);
             gpu.Draw(roller,spin*body,1,0);
             gpu.Blend(true);
-            Contact(p.HandL); Contact(p.HandR);
+            Contact(p.HandL,p.ContactL); Contact(p.HandR,p.ContactR);
             V delta = p.HandR-p.MousePos;
             float grip = Mesh.Clamp(1-(delta.X*delta.X+delta.Z*delta.Z)/1156f)
                        * Mesh.Clamp(1+(delta.Y+17)/20);
             if (grip > .01f)
-                Shade(p.MousePos+new V(delta.X*.24f,-.7f,11),27,38,.46f*grip);
+                Shade(p.MousePos+new V(delta.X*.55f,-.7f,12+delta.Z*.34f),27,38,
+                      (.32f+.21f*p.ContactR)*grip);
             // A hand completely covers a single switch. Let a little of its
             // orange backlight spill across the neighbouring caps as well.
             if (max > .02f) for (int i=0; i<Count; i++) if (p.Keys[i] > .02f)

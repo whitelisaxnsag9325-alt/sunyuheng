@@ -25,7 +25,7 @@ namespace Bwaa
         readonly string className = "Bwaa.GL." + Guid.NewGuid().ToString("N");
         IntPtr instance, window, dc, rc;
         bool registered;
-        int program, modelLocation, materialLocation, argLocation, stateLocation;
+        int program, modelLocation, materialLocation, argLocation, stateLocation, torsoLocation, moodLocation, limbLocation;
         int width, height, scale;
         Target main, resolve;
         internal string Info { get; private set; }
@@ -50,6 +50,9 @@ namespace Bwaa
                 materialLocation = UniformLocation(program, "uMaterial");
                 argLocation = UniformLocation(program, "uArg");
                 stateLocation = UniformLocation(program, "uState");
+                torsoLocation=UniformLocation(program,"uTorso");
+                moodLocation=UniformLocation(program,"uMood");
+                limbLocation=UniformLocation(program,"uLimb");
                 glEnable(0x0B71); // GL_DEPTH_TEST
                 glDepthFunc(0x0201); // GL_LESS
                 glDepthMask(1);
@@ -190,6 +193,13 @@ namespace Bwaa
             UniformMatrix4fv(stateLocation,1,0,(IntPtr)(&values));
         }
 
+        internal void Rig(Matrix4x4 torso,Matrix4x4 mood) {
+            UniformMatrix4fv(torsoLocation,1,0,(IntPtr)(&torso));
+            UniformMatrix4fv(moodLocation,1,0,(IntPtr)(&mood));
+        }
+        internal void Limb(Matrix4x4 points) {
+            UniformMatrix4fv(limbLocation,1,0,(IntPtr)(&points));
+        }
         internal void Draw(int mesh, Matrix4x4 model, int material, float arg)
         {
             Mesh m = meshes[mesh - 1];

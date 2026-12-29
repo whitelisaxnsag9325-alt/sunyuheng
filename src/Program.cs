@@ -5,8 +5,8 @@ using System.Reflection;
 [assembly: AssemblyTitle("疯狂的兔子")]
 [assembly: AssemblyProduct("疯狂的兔子 · Windows 桌宠")]
 [assembly: AssemblyDescription("鼠标与键盘同步的实时 3D 桌宠")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace Bwaa
 {
