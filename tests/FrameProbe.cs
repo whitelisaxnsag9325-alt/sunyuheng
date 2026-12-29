@@ -142,7 +142,7 @@ namespace Bwaa
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 using(var deadline=new System.Threading.Timer(delegate { Environment.Exit(124); },null,30000*rounds,-1))
-                using(var pet=new PetWindow()) {
+                using(var pet=new PetWindow(new InputOptions(),null,false)) {
                     var probe=new FrameProbe(pet,rounds,args.Length>1?int.Parse(args[1]):0);
                     try { Application.Run(pet); }
                     finally { if(probe.gpu!=null) probe.gpu.Dispose(); probe.proc.Dispose(); }

@@ -7,12 +7,25 @@ try {
                  '/r:System.Numerics.dll','/r:System.Numerics.Vectors.dll',
                  '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
                  '/resource:src\bwaa.vert,bwaa.vert','/resource:src\bwaa.frag,bwaa.frag')
+    $audio = @{
+        keys  = 'standard.wav', 'mahjong.wav', 'magnetic.wav', 'blue.wav', 'CREDITS.txt'
+        mouse = 'regular.wav', 'silent.wav', 'gaming.wav', 'crisp.wav', 'CREDITS.txt'
+    }
+    foreach ($group in 'keys', 'mouse') {
+        foreach ($file in $audio[$group]) {
+            $options += "/resource:assets\$group\$file,$group.$file"
+        }
+    }
     New-Item -Type Directory -Force -Path bin | Out-Null
     if ($Test) {
         & $compiler @options /target:exe /main:Bwaa.InputTests /out:bin\InputTests.exe src\*.cs tests\InputTests.cs
         if ($LASTEXITCODE) { throw 'Test build failed.' }
         & .\bin\InputTests.exe
         if ($LASTEXITCODE) { throw 'Input tests failed.' }
+        & $compiler @options /target:exe /main:Bwaa.AudioTests /out:bin\AudioTests.exe src\InputAudio.cs tests\AudioTests.cs
+        if ($LASTEXITCODE) { throw 'Audio test build failed.' }
+        & .\bin\AudioTests.exe
+        if ($LASTEXITCODE) { throw 'Audio tests failed.' }
     }
     if ($Measure) {
         foreach ($probe in @('Trajectory','ReachProbe','ArmProbe','Range')) {

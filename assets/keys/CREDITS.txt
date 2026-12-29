@@ -1,0 +1,35 @@
+﻿灰宝键盘录音来源与许可
+
+本目录四个音色包各有 32 个单键片段，均按单声道 44.1 kHz、16 位 PCM 保存。包含 20 个普通键、4 个空格、4 个回车和 4 个其他大键变体。部分变体来自同一次敲击的不同处理。所有片段均经过截取、滤波、音量校准、峰值控制与首尾淡化。部分片段另有变速、按下与释放重排、低频叠加。
+
+standard.wav · 原声
+Sadiquecat 在 Freesound 发布的 Keychron K10 线性轴录音，CC0 1.0。
+Keychron k10 A to + individual keys
+https://freesound.org/people/Sadiquecat/sounds/789628/
+Keychron k10 Enter
+https://freesound.org/people/Sadiquecat/sounds/789629/
+Keychron k10 space_bar
+https://freesound.org/people/Sadiquecat/sounds/789630/
+
+mahjong.wav · 麻将音
+Yaman 在 Mechvibes 发布的 yaman (Attack Shark X68 HE) (68%)，CC BY 4.0。
+https://mechvibes.com/sound-packs/yaman-attack-shark-x68-he-68
+保留键盘本身的触底与回弹，调整低中频、衰减与速度，营造凝实的键盘敲击感。
+
+magnetic.wav · 磁轴
+a1. ☆ 在 Mechvibes 发布的 Verve68 HE，Akko Flash Magnetic Switches，CC BY 4.0。
+https://mechvibes.com/sound-packs/verve68-he
+将独立的按压和释放录音重新配对，叠加少量上述 Yaman 录音的低频，CC BY 4.0。
+
+blue.wav · 青轴
+simeonradivoev 在 Freesound 发布的 Mechanical Keyboard Typing Cherry Blue Switches，HyperX FPS 与 Cherry 青轴，CC0 1.0。
+https://freesound.org/people/simeonradivoev/sounds/638035/
+取独立敲击片段，保留段落声与回弹。部分大键叠加了上述 Sadiquecat 录音的低频。
+
+许可链接
+CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+本目录的键盘录音改编以 CC BY 4.0 提供。再分发改编版时请保留作者、作品、来源、许可及改动说明。原始录音按各自许可提供。原作者与发布平台均未为本项目背书。

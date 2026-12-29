@@ -37,11 +37,40 @@ namespace Bwaa {
             return length;
         }
         static void Pair(Pose p){Check(p,-1);Check(p,1);}
+        static V WorldKey(int vk){return Scene.OnDesk(Desk.KeyPos(Desk.KeyIndex(vk)));}
+        static void CheckDeskOrientation(){
+            var p=new Pose();p.Tick(0);
+            // Face the rabbit from the front. Its right hand and mouse
+            // appear on the left. In depth, numbers are beyond space.
+            if(!(Scene.OnDesk(p.MousePos).X<WorldKey(8).X && WorldKey(8).X<WorldKey(27).X &&
+                 WorldKey('1').Z>WorldKey('Q').Z && WorldKey('Q').Z>WorldKey('A').Z &&
+                 WorldKey('A').Z>WorldKey('Z').Z && WorldKey('Z').Z>WorldKey(32).Z))
+                throw new Exception("Keyboard or mouse faces away from the rabbit");
+            var torso=Scene.Torso(p);
+            var left=Scene.TraceArm(p,torso,-1);
+            var right=Scene.TraceArm(p,torso,1);
+            if(left.root.X<=right.root.X || left.palm.X<=right.palm.X)
+                throw new Exception("Crossed shoulders or palms");
+            p.Aim(0,0);
+            float middle=Scene.OnDesk(p.MousePos).X;
+            for(int i=0;i<2;i++){
+                int sign=i==0?1:-1;
+                p.Aim(sign,0);p.Mouse(1<<i,0);
+                for(int j=1;j<=60;j++)p.Tick((i*60+j)/120.0);
+                V mouse=Scene.OnDesk(p.MousePos),target=Scene.OnDesk(Desk.MouseContact(p));
+                var arm=Scene.TraceArm(p,Scene.Torso(p),1);
+                V pad=V.Transform(17*V.UnitY,arm.hand);
+                if((mouse.X-middle)*sign<=0 || p.LookX*sign<=0 ||
+                   (target.X-mouse.X)*sign<=0 || V.Distance(pad,target)>.001)
+                    throw new Exception("Cursor, gaze or mouse pad direction is inconsistent");
+            }
+        }
         static void Main(){
             try { Run(); }
             catch(Exception e){Console.Error.WriteLine(e.Message);Environment.ExitCode=1;}
         }
         static void Run(){
+            CheckDeskOrientation();
             var keys=new HashSet<int>();
             for(int vk=1;vk<=255;vk++){
                 int k=Desk.KeyIndex(vk);

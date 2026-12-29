@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 
 namespace Bwaa
 {
@@ -118,7 +119,7 @@ namespace Bwaa
             Check(pose.Keys[k] < .01, "Released A cap");
             pose.Aim(.95f, -.91f); Advance();
             Check(pose.LookX > .64 && pose.LookY < -.58 && pose.Lean > .07, "Eyes and head track cursor");
-            Check(pose.Grip > .99 && pose.HandR.X > 165, "Mouse grip");
+            Check(pose.Grip > .99 && pose.HandR.X < 136, "Mouse grip on mirrored desk");
             var packet = new byte[24];
             packet[4] = 1; packet[5] = 4; packet[6] = 120;
             action = Decode(0, packet, out vk, out delta, out id);
@@ -144,7 +145,7 @@ namespace Bwaa
             pose.Aim(0,0);Advance();
             Check(pose.Grip<.01, "First cursor sample does not count as movement");
             pose.Aim(-.94f, .73f);Advance();
-            Check(pose.MousePos.X>133 && pose.MousePos.X<135 && pose.MousePos.Z>130,"Mouse moves on two axes");
+            Check(pose.MousePos.X>167 && pose.MousePos.X<170 && pose.MousePos.Z>130,"Mouse moves on two axes");
             pose.Mouse(1,0);pose.Mouse(0,0);Advance(8);
             Check(pose.Left>.9,"Short mouse press remains visible");
             pose.Demo(); Advance(900);pose.Key('W', true);Advance(15);
@@ -153,6 +154,75 @@ namespace Bwaa
             Check(!pose.Busy,"Return to idle animation");
         }
 
+        void Hints()
+        {
+            var focus=(IntPtr)1;
+            using(var feedback=new Feedback(new InputOptions(),()=>focus,false))
+            {
+                pose.Feedback=feedback;
+                var hints=feedback.Hints;
+                IntPtr d=(IntPtr)3;
+                switches.Key(d,1,'A',true,false,Now);
+                switches.Key(d,1,'A',false,false,Now);
+                Check(hints.Visible(.55) && hints.KeyText=="A" && !hints.Visible(.57),"short label lifetime");
+                Advance(120);
+                switches.Key(d,2,'K',true,false,Now);
+                Advance(180);
+                Check(hints.Visible(Now) && hints.KeyText=="K","hold beyond normal expiry");
+                switches.Key(d,2,'K',false,false,Now);
+                Check(hints.Visible(Now+.23) && !hints.Visible(Now+.25),"long hold exit");
+                Advance(40);
+                switches.Key(d,3,'B',true,false,Now);
+                switches.Key(d,4,'C',true,false,Now);
+                switches.Key(d,3,'B',false,false,Now);
+                Check(hints.Visible(Now+1) && hints.KeyText=="C","old release does not clear latest key");
+                focus=(IntPtr)2;
+                Check(!hints.Visible(Now+1),"focus change clears held letter");
+                focus=IntPtr.Zero;
+                switches.Key(d,5,'D',true,false,Now);
+                Check(!hints.Visible(Now),"no label without safe focus");
+                switches.Clear();
+                switches.Mouse(1,0,false,Now);
+                switches.Mouse(0x400,120,false,Now);
+                Check(hints.Direction==1 && hints.Visible(Now),"wheel takes precedence over left hold");
+                Advance(12);
+                switches.Mouse(0x400,120,false,Now);
+                Check(hints.Visible(Now+.54) && hints.Direction==1,"wheel repeat extends duration");
+                Advance(70);
+                Check(hints.Visible(Now) && hints.Direction==0 && hints.MouseText=="左键","return to held mouse");
+                switches.Mouse(4,0,false,Now);
+                Check(hints.MouseText=="左右","chord label");
+                switches.Mouse(2,0,true,Now);
+                Check(hints.MouseText=="右键","release through menu");
+                switches.Mouse(8,0,false,Now);
+                Check(!hints.Visible(Now+.57),"last button expires");
+                switches.Mouse(0x800,-120,false,Now);
+                Check(hints.Direction==-2,"horizontal wheel not confused with vertical");
+                switches.Clear();
+                Check(!hints.Visible(Now),"clear all cues");
+                pose.Demo(); Advance(82);
+                Check(hints.Visible(Now) && hints.KeyText=="A","built-in demo has an independent synthetic key");
+            }
+        }
+        static void Preferences()
+        {
+            var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".ini");
+            try
+            {
+                var opt=new InputOptions(file);
+                Check(opt.Volume==20 && opt.ShowMouse && opt.ShowKeys && opt.Sound && !opt.Mute,"first launch");
+                opt.ShowMouse=opt.ShowKeys=opt.Sound=false;
+                opt.Volume=67; opt.Mute=true; opt.MouseTone=2; opt.KeyTone=3;
+                Check(opt.Save() && opt.Save(),"write and replace preferences");
+                opt=new InputOptions(file);
+                Check(!opt.ShowMouse && !opt.ShowKeys && !opt.Sound && opt.Mute && opt.Volume==67 &&
+                      opt.KeyTone==3 && opt.MouseTone==2 && File.ReadAllLines(file).Length==7,"only preferences persist");
+                File.WriteAllText(file,"volume=220\nkeyTone=-1\nmouseTone=4\n");
+                opt=new InputOptions(file);
+                Check(opt.Volume==20 && opt.KeyTone==0 && opt.MouseTone==0,"invalid preferences fall back safely");
+            }
+            finally { File.Delete(file); }
+        }
         static void Cycles()
         {
             foreach (int rate in new[] { 30, 120 })
@@ -188,6 +258,8 @@ namespace Bwaa
                 Modifiers();
                 new InputTests().MouseButtons();
                 new InputTests().HeldKeys();
+                new InputTests().Hints();
+                Preferences();
                 HitTest();
                 new InputTests().Animation();
                 new InputTests().Interaction();

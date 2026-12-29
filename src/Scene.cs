@@ -19,9 +19,9 @@ namespace Bwaa
         static int ViewUnits(int index){return index==DefaultView ? 31 : 2*index;}
         internal static float ViewDegrees(int index){return ViewUnits(index)*11.25f;}
         internal static float Orbit(int index){return -ViewUnits(index)*Mesh.Pi/16;}
-        // Shared with the vertex shader, so pads, pressed switches and their
-        // occlusion planes always receive the same stage translation.
-        internal const float DeskScale=.865f, DeskHeight=.86f, DeskDepth=.742f;
+        // Desk coordinates follow the seated rabbit. Its right is screen
+        // left in the front view. Share the signed scale with the shader.
+        internal const float DeskScale=-.865f, DeskHeight=.86f, DeskDepth=.742f;
         internal const float KeyPlane=306.8f;
         internal static V OnDesk(V point) {
             return new V(point.X*DeskScale, KeyPlane+(point.Y-350)*DeskHeight, point.Z*DeskDepth);
@@ -72,24 +72,24 @@ namespace Bwaa
         internal static M Torso(Pose p){
             Acting acting=p.Expression;
             float reach=acting.Reach,beat=acting.Strike;
-            float roll=.107f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
+            float roll=-.107f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
             return T(0,-136,0)*S(1.2f+.012f*p.Breath,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat,1.205f)*
-                    M.CreateRotationY(.13f*reach+.24f*p.Lean)*R(roll)*
-                    T(10*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward);
+                    M.CreateRotationY(-.13f*reach+.24f*p.Lean)*R(roll)*
+                    T(-10*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward);
         }
         internal void Render(IntPtr dst,int size,Pose p,bool props=true,float orbit=0,bool deskView=false){
             gpu.Begin(size,size,2);
             Acting acting=p.Expression;
             float reach=acting.Reach;
             float beat=acting.Strike;
-            float cx=22*p.Lean+reach*14+acting.Push*14+acting.Shift*3;
+            float cx=22*p.Lean-reach*14+acting.Push*14+acting.Shift*3;
             float cy=214.5f-3.25f*p.Breath-14*p.Bang+reach*2+4*beat;
             float turn=p.Lean*(1.33f-.51f*acting.Typing)+.036f*Sin(p.Time*1.5f);
             // Pivot below the jaw. Filtering the movement of this pivot separately
             // from the eyes keeps a quick look from translating the whole neck.
             M rest=S(1.2f,1.2f,1.255f);
             M rotate=M.CreateRotationY(turn)*M.CreateRotationX(.075f-acting.Pitch-.058f*acting.Typing)*
-                     R((p.Sway+acting.Tilt)*(1-.39f*acting.Typing)+.035f*reach);
+                     R((p.Sway+acting.Tilt)*(1-.39f*acting.Typing)-.035f*reach);
             M face=rest*T(0,-45,0)*rotate*T(cx,cy+45,-24.5f+9*acting.Forward);
             earLeft=acting.EarL;earRight=acting.EarR;
             float edge=Math.Min(EarTop(EarBase(-1)*face),EarTop(EarBase(1)*face));
@@ -101,7 +101,7 @@ namespace Bwaa
             M pelvis=T(0,-136,0)*S(1.225f,1.14f,1.205f)*T(0,351,-9);
             M torso=Torso(p);
             float glance=acting.Typing*.68f;
-            float keys=(p.HandL.X+p.HandR.X+3)/205;
+            float keys=-(p.HandL.X+p.HandR.X+3)/205;
             float c=Cos(orbit),s=Sin(orbit);
             // All reference views use a common model scale,
             // projected at one unit per pixel in a 512 px comparison frame.

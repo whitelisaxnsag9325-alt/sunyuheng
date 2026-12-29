@@ -42,7 +42,9 @@ namespace Bwaa
                         case 32: units = 5.5f; break;
                     }
                     width[at] = Pitch * units;
-                    pos[at] = new V(edge + width[at] * .5f, 350, Cz + Step * (row - 2));
+                    // In the rabbit's frame +X is its right, +Z is forward.
+                    // Number keys are furthest away, space is closest.
+                    pos[at] = new V(edge + width[at] * .5f, 350, Cz + Step * (2 - row));
                     edge += width[at];
                 }
                 row++;
@@ -444,7 +446,9 @@ namespace Bwaa
             var keys = new Mesh();
             for (int i = 0; i < Count; i++) {
                 int first=keys.verts.Count;
-                keys.Add(Keycap(i),M.CreateTranslation(pos[i]));
+                // Turn the legends and the space-bar rabbit with the rows.
+                // Scene.OnDesk supplies the other half of the 180-degree turn.
+                keys.Add(Keycap(i),M.CreateScale(1,1,-1)*M.CreateTranslation(pos[i]));
                 for(int j=first;j<keys.verts.Count;j++) {
                     Mesh.Node node=keys.verts[j];
                     node.uv.X=i;
@@ -556,7 +560,8 @@ namespace Bwaa
             }
             gpu.Draw(left,Button(p.Left,body),4,p.Left);
             gpu.Draw(right,Button(p.Right,body),4,p.Right);
-            M spin = M.CreateRotationX(p.Scroll*.52f)*M.CreateTranslation(0,6.8f+2.3f*p.Middle,17);
+            // Scrolling up moves the top of the wheel away from the rabbit.
+            M spin = M.CreateRotationX(-p.Scroll*.52f)*M.CreateTranslation(0,6.8f+2.3f*p.Middle,17);
             gpu.Draw(roller,spin*body,1,0);
             gpu.Blend(true);
             Contact(p.HandL,p.ContactL); Contact(p.HandR,p.ContactR);

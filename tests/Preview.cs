@@ -17,9 +17,13 @@ namespace Bwaa {
                 if(size<64||size>2048||fps<0||fps>120||(fps>0&&120%fps!=0))
                     throw new ArgumentException("Choose 64 to 2048 pixels and an fps that divides 120.");
                 using(var scene=new Scene())
+                using(var feedback=new Feedback(new InputOptions(),null,false))
+                using(var art=new HintArt())
                 using(var surface=new Surface(size,size)){
                     Console.WriteLine(scene.Info);
-                    var p=new Pose();
+                    var p=new Pose { Feedback=feedback };
+                    surface.G.ScaleTransform(size/320f,size/320f);
+                    surface.G.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
                     // For repeating previews, start in the part of the idle
                     // cycle that most closely matches the end of the expression.
                     // Keep stills at t=0 for comparisons with older builds.
@@ -33,6 +37,11 @@ namespace Bwaa {
                         p.Tick((start+i)/120.0);
                         if(fps>0 ? i%(120/fps)!=0 : Array.IndexOf(new[]{0,82,241,333,451,555,704,760,816},i)<0)continue;
                         scene.Render(surface.Buffer,size,p,true,Scene.Orbit(Scene.DefaultView));
+                        double t=(start+i)/120.0;
+                        if(feedback.Hints.Visible(t)){
+                            feedback.Hints.Draw(surface.G,t,p,Scene.DefaultView,art);
+                            surface.G.Flush();
+                        }
                         {
                             unsafe {
                                 byte* b=(byte*)surface.Buffer;

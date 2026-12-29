@@ -4,10 +4,12 @@ using V = System.Numerics.Vector3;
 namespace Bwaa
 {
     // Both input and the offline preview use this clock. All event data expires
-    // with the action; there is no text conversion, input log or foreground query.
+    // with the action; there is no text conversion or input log.
     internal sealed class Pose
     {
         internal readonly Acting Expression=new Acting();
+        internal Feedback Feedback;
+        bool demoEvent;
         internal readonly float[] Keys = new float[Desk.Count];
         readonly bool[] held = new bool[256];
         readonly int[] count = new int[Desk.Count];
@@ -63,8 +65,9 @@ namespace Bwaa
             }
             firstAim=false;x=a;y=b;
         }
-        internal void Mouse(int state,int delta) {
+        internal void Mouse(int state,int delta,bool horizontal=false) {
             if (demo) return;
+            if(Feedback!=null) Feedback.Mouse(now,buttons,state,delta,horizontal);
             for(int j=0;j<3;j++) if(((state&~buttons)&(1<<j))!=0) {
                 mousePress=now;
                 click[j]=MouseArrival();
@@ -80,6 +83,7 @@ namespace Bwaa
         }
         internal void Key(int vk,bool down){
             if(demo || vk<1 || vk>255 || held[vk]==down)return;
+            if(Feedback!=null) Feedback.Key(now,vk,down,demoEvent);
             int k=Desk.KeyIndex(vk);
             held[vk]=down;
             if(!down) {count[k]=Math.Max(0,count[k]-1);return;}
@@ -98,6 +102,7 @@ namespace Bwaa
             activeTo=now+1.4;
         }
         internal void ResetInput(){
+            if(Feedback!=null) Feedback.Clear();
             Array.Clear(held,0,held.Length);Array.Clear(count,0,count.Length);
             Array.Clear(until,0,until.Length);Array.Clear(tap,0,3);
             buttons=0;demo=false;firstAim=true;lastMove=rolled=mousePress=-10;surprised=-10;
@@ -131,9 +136,10 @@ namespace Bwaa
                 int b=(t>.55&&t<.77) || (t>1.95&&t<2.10) ? 1 : t>1.36&&t<1.55?2:0;
                 if(b!=buttons)Mouse(b,0);
                 if(t>1.65 && step<15){Mouse(0,360);step=15;}
+                if(t>2.19 && step<16){Mouse(0,-240);step=16;}
             }
             // Finish with an expression while the mouse hand comes home.
-            if(a>=5.59 && step<16){x=y=0;Surprise();lastMove=-10;step=16;}
+            if(a>=5.59 && step<17){x=y=0;Surprise();lastMove=-10;step=17;}
             demo=true;
         }
         // A press has a finite contact time. The cap begins its travel at
@@ -284,7 +290,11 @@ namespace Bwaa
             double previous=now;
             now=time; // All shader and expression frequencies are multiples of .01 rad/s.
             Time=(float)(time%(200*Math.PI));
-            if(demo)Play(now-origin);
+            if(demo) {
+                demoEvent=true;
+                Play(now-origin);
+                demoEvent=false;
+            }
             Left=Press(0,dt);Right=Press(1,dt);Middle=Press(2,dt);
             Rolling=Follow(Rolling,now>=rolled && now-rolled<.12?1:0,25,dt);
             if(now>=rolled)Scroll=Follow(Scroll,wheel,17,dt);
@@ -313,7 +323,9 @@ namespace Bwaa
             LookX=Follow(LookX,(x*.93f+glance)*(1-Joy),27,dt);
             LookY=Follow(LookY,(y*.91f+.07f+energy*.52f)*(1-Joy)-.33f*Joy,27,dt);
             sx=Follow(sx,x,11,dt);sy=Follow(sy,y,11,dt);
-            MousePos=new V(148+(sx<0?15:22)*sx,350,120+20*sy);
+            // Cursor and gaze stay in screen space. Compensate for the
+            // rabbit-facing desk so dragging right still moves right head-on.
+            MousePos=new V(148-(sx<0?22:15)*sx,350,120+20*sy);
             Lean=Follow(Lean,sx*.208f+energy*.043f*Sin(now*16),8.5f,dt);
             Nod=sy*.131f+energy*.113f+.107f*shock-.1f*Bang;
             Sway=.034f*Sin(now*1.94)+.062f*sx+Joy*.043f*Sin(a*10.6);

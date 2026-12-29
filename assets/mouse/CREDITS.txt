@@ -1,0 +1,23 @@
+﻿灰宝鼠标音效来源
+
+四个文件均由公开的真实鼠标录音剪辑。各文件有左右键两个声部，每侧四组按下和松开的对应片段，共 16 段。部分变体来自同一录音的轻微变速和音量调整。处理包括短片段截取、降噪、频段调整、混合、变速、峰值控制和首尾淡化。装备型号仅说明录音来源。
+
+regular.wav 常规微动
+以 UberBosser 录制的 Logitech G502 为主要声音，混入 _ava 的左右键微动细节。
+https://freesound.org/people/UberBosser/sounds/421579/
+
+silent.wav 轻静音
+lastraindrop 录制的 Logitech M330 Silent Plus。选用独立按压与释放片段，按时间段分别处理两侧音色。
+https://freesound.org/people/lastraindrop/sounds/709133/
+
+gaming.wav 电竞短程
+以 toadridingbike 录制的 Razer Basilisk V3 为主要声音，缩短尾音，混入 _ava 的左右键微动细节。
+https://freesound.org/people/toadridingbike/sounds/824790/
+
+crisp.wav 清脆微动
+以 _ava 的 Corsair Dark Core RGB 左右键为主要声音，混入少量上述 G502 外壳声。左右键以原文件标题为准。
+https://freesound.org/people/_ava/sounds/673705/
+https://freesound.org/people/_ava/sounds/673710/
+
+以上五份原始录音均由发布者标注为 CC0 1.0。
+https://creativecommons.org/publicdomain/zero/1.0/

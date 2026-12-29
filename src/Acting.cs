@@ -33,17 +33,20 @@ namespace Bwaa
             loading=F(loading,0,12,dt);
             recoil=F(recoil,loading,6,dt);
             Strike=F(Strike,1.86f*loading-1.24f*recoil,28,dt);
-            Shift=F(Shift,p.HitR-p.HitL+.49f*(p.Lift(1)-p.Lift(-1)),12,dt);
+            // Lateral body reactions follow the hands in world space.
+            Shift=F(Shift,p.HitL-p.HitR+.49f*(p.Lift(-1)-p.Lift(1)),12,dt);
             Pitch=F(Pitch,p.Nod*(.92f-.48f*Typing)+.104f*Strike+.042f*p.Blink,15,dt);
             gasp=F(gasp,p.Bang,14,dt);
             curl=F(curl,p.Sway+.32f*(p.Lean-lag),6,dt);
             lag=F(lag,p.Lean,4.9f,dt);
             breath=F(breath,p.Breath,6,dt);
             Reach=F(Reach,p.Grip*(1-p.Joy),17,dt);
-            // Lean the chest slightly towards the near edge of the desk.
-            // This absorbs part of a long reach without shifting the seated feet.
-            Forward=F(Forward,Sat((Math.Max(p.HandL.Z,p.HandR.Z)-108)/54),24,dt);
-            Push=F(Push,Math.Max(0,p.HandR.X-83)*.0044f-Math.Max(0,-p.HandL.X-89)*.006f,13,dt);
+            // Both resting palms are now on the far row. A resting arm
+            // supports a small lean without masking the active hand's reach.
+            float reachL=Sat((p.HandL.Z-108)/54)*(.33f+.67f*Sat(p.HitL+p.Lift(-1)));
+            float reachR=Sat((p.HandR.Z-108)/54)*(.33f+.67f*Sat(p.HitR+p.Lift(1)+p.Grip));
+            Forward=F(Forward,Math.Max(reachL,reachR),15,dt);
+            Push=F(Push,Math.Max(0,-p.HandL.X-89)*.006f-Math.Max(0,p.HandR.X-83)*.0044f,13,dt);
             left=F(left,p.Ear+(p.Lean-lag)*.59f-.167f*p.Joy-.22f*Strike,13,dt);
             right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);
             EarL=left-.04f*breath-.13f*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));

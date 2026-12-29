@@ -138,6 +138,8 @@ void main(){
             P.y+=U.x*uArg;
         }
         if(m<=5){
+            // The signed X scale mirrors desk positions and normals together.
+            // Body, viewpoint, lighting and screen-space overlays stay put.
             vec3 scale=vec3(uState[3].w,uMood[3].xy);
             P=(P-vec3(0.,350.,0.))*scale+vec3(0.,uState[3].z,0.);
             N=normalize(N/scale);

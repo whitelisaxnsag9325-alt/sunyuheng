@@ -104,7 +104,7 @@ namespace Bwaa
                 buttons |= down;
                 missing &= ~down;
                 if (down != 0) checkButtons = t + .4;
-                pose.Mouse(buttons, wheel);
+                pose.Mouse(buttons, wheel, (flags & 0x800) != 0);
             }
             if ((buttons & up) != 0)
             {
@@ -148,6 +148,9 @@ namespace Bwaa
         internal const int TargetRate = 120;
         static readonly Func<int, bool> isDown = Native.IsDown;
         readonly Pose pose = new Pose();
+        readonly Feedback feedback;
+        readonly HintLayer hints = new HintLayer();
+        InputSettings settings;
         readonly Switches switches;
         readonly Stopwatch time = new Stopwatch();
         readonly Icon petIcon;
@@ -163,9 +166,11 @@ namespace Bwaa
         int grabbedSize;
         double tapTime = -5, muteUntil;
 
-        internal PetWindow()
+        internal PetWindow() : this(InputOptions.Load(),null,true) {}
+        internal PetWindow(InputOptions options, Func<IntPtr> focus, bool audio)
         {
             switches = new Switches(pose);
+            pose.Feedback = feedback = new Feedback(options,focus,audio);
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -204,10 +209,11 @@ namespace Bwaa
             };
             pose.Tick(0);
             Present();
-            time.Start();
         }
         protected override void OnShown(EventArgs e)
         {
+            hints.Warm(this,origin,side,pose);
+            time.Start();
             base.OnShown(e);
             clock = new FrameClock(Handle, TargetRate);
             SyncInput();
@@ -216,9 +222,11 @@ namespace Bwaa
         void SyncInput()
         {
             bool enable = linked && Visible && !stopped;
-            if (enable == listening) return;
+            if (enable == listening && enable) return;
             switches.Clear();
+            hints.Clear();
             aimed = false;
+            if (enable == listening) return;
             if (!Native.Listen(Handle, enable) && enable)
             {
                 linked = false;
@@ -237,6 +245,7 @@ namespace Bwaa
         void HidePet()
         {
             FinishPress(false);
+            if(settings!=null) settings.Close();
             time.Stop();
             Hide();
             SyncInput();
@@ -278,6 +287,21 @@ namespace Bwaa
             }
             return views;
         }
+        void Settings()
+        {
+            if(settings!=null)
+            {
+                if(settings.WindowState==FormWindowState.Minimized) settings.WindowState=FormWindowState.Normal;
+                settings.Activate();
+                return;
+            }
+            switches.Clear();
+            hints.Clear();
+            settings=new InputSettings(feedback,petIcon,Screen.FromPoint(Cursor.Position).WorkingArea);
+            settings.FormClosed+=delegate { settings=null; muteUntil=time.Elapsed.TotalSeconds+.08; };
+            settings.Show();
+            settings.Activate();
+        }
         void BuildMenu()
         {
             menuFont = new Font("Microsoft YaHei UI", 9.5f);
@@ -290,6 +314,15 @@ namespace Bwaa
             menu.Items.Add(new ToolStripSeparator());
             var sync = new ToolStripMenuItem("键鼠联动", null, delegate { linked = !linked; SyncInput(); });
             menu.Items.Add(sync);
+            menu.Items.Add("输入提示与音效", null, delegate { Settings(); });
+            var mute = new ToolStripMenuItem("静音", null, delegate {
+                feedback.Options.Mute=!feedback.Options.Mute;
+                feedback.Apply();
+                if(settings!=null) settings.RefreshOptions();
+                if(!feedback.Options.Save())
+                    tray.ShowBalloonTip(2500,Text,"静音设置仅本次生效，请检查本地配置目录的写入权限。",ToolTipIcon.Warning);
+            });
+            menu.Items.Add(mute);
             menu.Items.Add("播放演示", null, delegate { RestorePet(); pose.Demo(); });
             menu.Items.Add(ViewMenu());
             var sizes = new ToolStripMenuItem("大小");
@@ -313,6 +346,7 @@ namespace Bwaa
             menu.Opening += delegate {
                 FinishPress(false);
                 sync.Checked = linked;
+                mute.Checked = feedback.Options.Mute;
                 through.Checked = pass;
                 hide.Text = Visible ? "隐藏桌宠" : "显示桌宠";
             };
@@ -392,6 +426,8 @@ namespace Bwaa
             int action = Native.Action(packet, out vk, out delta, out device, out physical);
             double t = time.Elapsed.TotalSeconds;
             bool ui = menu.Visible || t < muteUntil;
+            if(settings!=null && settings.OwnsFocus && (action==Native.KeyMake || action==Native.KeyBreak))
+                ui=true;
             if (idle && !ui)
             {
                 // Start the first stroke at packet arrival, even if it lands
@@ -405,7 +441,8 @@ namespace Bwaa
             else if (action != 0)
             {
                 Point p;
-                ui |= pressing || (delta == 0 && !pass && Native.GetCursorPos(out p) && Hit(p));
+                ui |= pressing || (Native.GetCursorPos(out p) &&
+                       ((settings!=null && settings.OverSettings(p)) || (delta==0 && Hit(p))));
                 switches.Mouse(action, delta, ui, t);
             }
         }
@@ -436,6 +473,7 @@ namespace Bwaa
             if (listening) switches.Reconcile(t, isDown);
             pose.Tick(t);
             Present();
+            hints.Present(this,origin,side,t,pose,viewIndex);
             idle = !pressing && !pose.Busy;
         }
         void Present()
@@ -490,6 +528,7 @@ namespace Bwaa
                         {
                             FinishPress(false);
                             switches.Clear();
+                            hints.Clear();
                             aimed = false;
                         }
                         break;
@@ -507,6 +546,9 @@ namespace Bwaa
                 stopped = true;
                 if (listening && IsHandleCreated) Native.Listen(Handle, false);
                 if (clock != null) clock.Dispose();
+                if(settings!=null) settings.Close();
+                hints.Dispose();
+                feedback.Dispose();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 if (menu != null)
                 {
