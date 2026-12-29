@@ -18,8 +18,8 @@ namespace Bwaa
         readonly double[] tap = new double[3];
         readonly double[] click = new double[3];
         readonly float[] push = new float[3];
-        readonly int[] rest = { Desk.KeyIndex('4'), Desk.KeyIndex(8) };
-        readonly int[] target = { Desk.KeyIndex('4'), Desk.KeyIndex(8) };
+        readonly int[] rest = { Desk.KeyIndex('6'), Desk.KeyIndex(187) };
+        readonly int[] target = new int[2];
         readonly double[] strike = { -10, -10 };
         readonly Flight left = new Flight(), right = new Flight();
         const int MouseSeat = -1, Raised = -2;
@@ -47,6 +47,7 @@ namespace Bwaa
             return Smooth(t/.111)*(1-Smooth((t-.158)/.184));
         }
         internal Pose() {
+            target[0]=rest[0];target[1]=rest[1];
             HandL=Desk.KeyPos(rest[0])-Pad;
             HandR=Desk.KeyPos(rest[1])-Pad;
             left.key=rest[0];right.key=rest[1];
@@ -228,11 +229,10 @@ namespace Bwaa
                 // The first beat lifts both palms, then they open to
                 // different heights before returning to the desk in turn.
                 float open=Smooth((a-.29)/.24);
-                // Unproject the gesture at chest depth. A high palm must
-                // also travel back or it crosses the mouth in profile.
+                // The palms open beside the headphones at chest depth.
                 float y=side==0 ? 225-34*Bang+7*open : 239-37*Bang+82*open;
-                float z=.369f*y-130+4*Sin(a*9+side)-(side==0?18*open:0);
-                dest=new V(side==0?-154-10*Sin(14*a):119+15*Sin(12*a),y-.44f*z,z);
+                float z=11+4*Sin(a*9+side)-(side==0?15*open:0);
+                dest=new V(side==0?-179-10*Sin(14*a):149+15*Sin(12*a),y,z);
                 span=side==0?.209:.198;stamp=surprised;
             } else if(key==MouseSeat) {
                 dest=Desk.MouseContact(this)-Pad;

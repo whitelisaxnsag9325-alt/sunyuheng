@@ -73,14 +73,6 @@ vec3 armPoint(vec2 f) {
     }
     return surface;
 }
-// Camera orbit for the offscreen inspection pass. The rig still solves in
-// its original space, including the two wrist targets and every eyelid.
-vec3 orbit(vec3 q){
-    vec3 up=vec3(0.,.915315,.402739);
-    vec3 depth=vec3(0.,-.402739,.915315);
-    float c=uState[2].x,s=uState[2].y,z=dot(q,depth);
-    return vec3(c*q.x+s*z,0.,0.)+up*dot(q,up)+depth*(c*z-s*q.x);
-}
 void main(){
     C=color; Q=position; U=uv;
     joinShade=vec2(0.);
@@ -135,7 +127,7 @@ void main(){
         P=(uModel*vec4(p,1.)).xyz;
         N=normalize(transpose(inverse(mat3(uModel)))*n);
         if(m==6) {
-            float a=smoothstep(43.,92.,position.y);
+            float a=smoothstep(32.,104.,position.y);
             vec3 back=(uTorso*vec4(p,1.)).xyz;
             vec3 delta=back-P;
             P=mix(P,back,a);
@@ -145,7 +137,7 @@ void main(){
             P=mix(P,back,hips);
             n1=normalize(mix(n1,transpose(inverse(mat3(uLimb)))*n,hips));
             vec3 ny=normalize(mix(uModel[1].xyz,uTorso[1].xyz,a));
-            N=normalize(mix(N,n1,a)-ny*dot(N,delta)*(.022*4.*a*(1.-a)));
+            N=normalize(mix(N,n1,a)-ny*dot(N,delta)*(.017*4.*a*(1.-a)));
         }
         if(m==5){
             U.x=uKeys[int(uv.x)];
@@ -156,15 +148,16 @@ void main(){
     // Evaluate the same rounded haunch and ankle normals on both meshes.
     // The blend is in bind space so neither the seam nor the soft shadow
     // travels when the chest turns above the planted feet.
-    if((m==6||m==12) && Q.y>124.){
+    if((m==6||m==12) && Q.y>136. && Q.z>0.){
         vec3 q=vec3(m==12?Q.x*uArg:Q.x,Q.yz);
-        vec3 hip=(q-vec3(0.,122.,-7.))/vec3(53.,44.,54.);
-        vec3 leg=vec3((q.x-sign(q.x)*26.8)/22.3,0.,(q.z+4.8)/27.);
-        float delta=(length(hip)-1.)*50.-(length(leg)-1.)*25.;
-        float w=smoothstep(125.,142.,q.y)*(1.-smoothstep(166.,177.,q.y));
-        vec3 rounded=mix(hip*vec3(1.,1.22,1.),leg*vec3(1.21,1.,1.),smoothstep(-12.,12.,delta));
+        vec3 hip=(q-vec3(0.,144.,-11.))/vec3(55.,42.,51.);
+        vec3 leg=(q-vec3(sign(q.x)*25.,166.,23.))/vec3(24.,22.,27.);
+        float delta=(length(hip)-1.)*51.-(length(leg)-1.)*24.;
+        float w=smoothstep(136.,151.,q.y)*smoothstep(0.,15.,q.z)
+               *(1.-smoothstep(174.,183.,q.y))*(1.-smoothstep(7.,18.,abs(delta)));
+        vec3 rounded=mix(hip*vec3(1.,1.3,1.),leg*vec3(1.12,1.22,1.),smoothstep(-10.,10.,delta));
         N=normalize(mix(N,normalize(mat3(uLimb)*rounded),w));
-        joinShade=vec2(w,.93-.23*exp(-dot(vec2(q.x,q.y-166.),vec2(q.x,q.y-166.))/394.));
+        joinShade=vec2(w,.885-.15*exp(-dot(vec2(q.x,q.y-166.),vec2(q.x,q.y-166.))/394.));
     }
     // Match the shoulder roll to the same thorax on each side of the joint.
     if((m==14 && uv.y<.34) || (m==6 && Q.y>46. && Q.y<128.)){
@@ -179,10 +172,13 @@ void main(){
         N=normalize(mix(N,normalize(mat3(uTorso)*shoulder),w));
         joinShade=vec2(w,.964-.048*smoothstep(85.,108.,q.y));
     }
-    if(uState[2].z>0.5){
-        vec3 pivot=vec3(-16.,56.38,-128.14);
-        P=orbit(P-pivot)+pivot;
-        N=orbit(N);
-    }
-    gl_Position=vec4(P.x/256., (P.y+.44*P.z)/256.-1.,(.44*P.y-P.z)/650.,1.);
+    // One upright world for the skinned character, desktop and shadows.
+    // Only the camera moves. Rotate lighting normals into eye space too.
+    float c=uState[2].x,s=uState[2].y,b=uState[2].z,zoom=uState[2].w;
+    float a=sqrt(1.-b*b);
+    mat3 view=mat3(c,-b*s,-a*s, 0.,a,-b, s,b*c,a*c);
+    vec3 pivot=b>0.?vec3(0.,226.,58.5):vec3(-12.,211.,0.);
+    vec3 eye=view*(P-pivot);
+    N=view*N;
+    gl_Position=vec4(eye.xy*(zoom/256.),-eye.z/650.,1.);
 }

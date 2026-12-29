@@ -69,6 +69,22 @@ namespace Bwaa
         ToolStripMenuItem Item(string text) {
             return Get<ContextMenuStrip>("menu").Items.OfType<ToolStripMenuItem>().Single(i=>i.Text==text);
         }
+        bool Selected(ToolStripMenuItem[] views,int index)
+        {
+            return Get<int>("viewIndex")==index && views[index].Checked && views.Count(v=>v.Checked)==1;
+        }
+        // Re-render the exact pose before another Tick. A checkmark alone
+        // would not catch a missing or reversed camera angle in Present().
+        unsafe bool MatchesView(int index)
+        {
+            int size=Surface.Width;
+            using(var expected=new Surface(size,size)) {
+                Get<Scene>("scene").Render(expected.Buffer,size,p,true,-index*Mesh.Pi/8);
+                int* a=(int*)expected.Buffer, b=(int*)Surface.Buffer;
+                for(int i=0;i<size*size;i++) if(a[i]!=b[i]) return false;
+                return true;
+            }
+        }
         void Check(bool ok,string label)
         {
             if(!ok) throw new Exception("FAIL "+label);
@@ -120,6 +136,10 @@ namespace Bwaa
             Check((Native.GetWindowLongW(hwnd,-20)&0x8080020)==0x8080020, "layered, non-activating and click-through");
             Check(Get<bool>("listening") && Registered(),"Windows keyboard and mouse input sinks");
             Check(Surface.Solid(Surface.Width/2,Surface.Height/2) && !Surface.Solid(1,1),"face and transparent corner");
+            var views=Item("视角").DropDownItems.Cast<ToolStripMenuItem>().ToArray();
+            Check(Get<NotifyIcon>("tray").ContextMenuStrip==Get<ContextMenuStrip>("menu") &&
+                  views.Length==16 && views[15].Text.StartsWith("337.5°") && Selected(views,15) && MatchesView(15),
+                  "shared tray and window menu, 16 views, default 337.5 degrees");
             sync.PerformClick();
             Check(!Registered() && !Get<bool>("listening"),"unregister via menu");
             sync.PerformClick();
@@ -176,12 +196,27 @@ namespace Bwaa
             Check(GetWindowRect(hwnd,out r) && Get<int>("logicalSize")==400 && Surface.Width>before &&
                   Surface.Width==r.right-r.left && Surface.Height==r.bottom-r.top,"resize surface and native window to 125%");
             Save("09-resize");
+            Key('K',true); yield return 180;
+            views[12].PerformClick(); yield return 120;
+            Check(views[12].Text.StartsWith("270°") && Selected(views,12) && MatchesView(12) &&
+                  Registered() && p.Keys[Desk.KeyIndex('K')]>.95 && At('K',true),"left view keeps held switch and palm");
+            Save("10-left-side");
+            Key('K',false);
+            views[0].PerformClick(); yield return 135;
+            Check(views[0].Text.StartsWith("0°") && Selected(views,0) && MatchesView(0) &&
+                  p.Keys.Max()<.06f,"front view and switch release");
+            Save("11-front");
             hide.PerformClick(); yield return 145;
             Check(!window.Visible && !Registered(),"hide and release input");
+            float paused=p.Time;
+            views[15].PerformClick(); yield return 110;
+            Check(Selected(views,15) && !window.Visible && !Registered() && p.Time==paused &&
+                  !Get<Stopwatch>("time").IsRunning,"changing view while hidden keeps input and clock paused");
             hide.PerformClick();
             Native.SetWindowLongW(hwnd,-20,Native.GetWindowLongW(hwnd,-20)|0x20);
             int oldTicks=ticks; yield return 240;
             Check(window.Visible && Registered() && ticks>oldTicks,"restore and restart frame timer");
+            Check(Selected(views,15) && MatchesView(15) && p.Time>paused,"restore at selected angle");
             Check(active>25 && ticks>=active,"active frames dispatched");
             Console.WriteLine("PASS checks={0} dispatched={1} active={2} size={3} durationMs={4}",
                               checks,ticks,active,Surface.Width,watch.ElapsedMilliseconds);

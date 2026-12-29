@@ -158,7 +158,7 @@ namespace Bwaa
         ContextMenuStrip menu;
         Font menuFont, titleFont;
         bool listening, linked = true, pass, stopped, arrange, pressing, dragging, aimed, idle;
-        int logicalSize = 320, side;
+        int logicalSize = 320, side, viewIndex = Scene.DefaultView;
         Point origin, previous, press, grab, tap;
         int grabbedSize;
         double tapTime = -5, muteUntil;
@@ -257,6 +257,27 @@ namespace Bwaa
             SyncInput();
             clock.Set(ActiveRate);
         }
+        ToolStripMenuItem ViewMenu()
+        {
+            var views = new ToolStripMenuItem("视角");
+            var directions = new[] { "正面", "右前方", "右侧", "右后方", "背面", "左后方", "左侧", "左前方" };
+            for (int i = 0; i < 16; i++)
+            {
+                int index = i;
+                string text = (i * 22.5).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "°";
+                if (i % 2 == 0) text += "　" + directions[i / 2];
+                if (i == Scene.DefaultView) text += "　默认";
+                var item = new ToolStripMenuItem(text) { Checked = i == viewIndex };
+                item.Click += delegate {
+                    // The next normal frame picks up this view, even after a hidden pause.
+                    ((ToolStripMenuItem)views.DropDownItems[viewIndex]).Checked = false;
+                    viewIndex = index;
+                    item.Checked = true;
+                };
+                views.DropDownItems.Add(item);
+            }
+            return views;
+        }
         void BuildMenu()
         {
             menuFont = new Font("Microsoft YaHei UI", 9.5f);
@@ -270,6 +291,7 @@ namespace Bwaa
             var sync = new ToolStripMenuItem("键鼠联动", null, delegate { linked = !linked; SyncInput(); });
             menu.Items.Add(sync);
             menu.Items.Add("播放演示", null, delegate { RestorePet(); pose.Demo(); });
+            menu.Items.Add(ViewMenu());
             var sizes = new ToolStripMenuItem("大小");
             foreach (int value in new[] { 224, 320, 400, 480, 640 })
             {
@@ -427,7 +449,7 @@ namespace Bwaa
                 if (surface != null) surface.Dispose();
                 surface = next;
             }
-            scene.Render(surface.Buffer, side, pose);
+            scene.Render(surface.Buffer, side, pose, true, viewIndex * Scene.ViewStep);
             if (!surface.Show(Handle, origin.X, origin.Y)) throw new Win32Exception(Marshal.GetLastWin32Error());
         }
         protected override void WndProc(ref Message m)

@@ -45,8 +45,8 @@ namespace Bwaa
             right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);
             EarL=left-.04f*breath-.13f*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));
             EarR=right+.056f*breath+.034f*Sin(3.7f*t+.57f);
-            Jaw=breath*2.24f+Sin(t*3.16f)*1.44f-14.6f*focus+6.1f*smile
-                +13.1f*p.Joy+5.6f*gasp-3.35f*Strike+1.85f*attention*Sin(t*18);
+            Jaw=breath*1.84f+Sin(t*3.16f)*1.24f-12.6f*focus+5.4f*smile
+                +9.1f*p.Joy+3.6f*gasp-3.35f*Strike+1.85f*attention*Sin(t*18);
             Squint=Sat(.59f*focus+.44f*smile-.65f*p.Joy);
             Tilt=curl*.34f+.049f*Sin(.86f*t+.41f)+.054f*Shift;
             float smirk=1.12f*Sin(t*1.75f)+.93f*p.LookX+1.6f*smile+1.48f*Shift;

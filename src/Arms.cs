@@ -15,7 +15,7 @@ namespace Bwaa
             V palm=side<0?p.HandL:p.HandR;
             palm.X*=DeskScale;
             palm.Y+=DeskDrop*(1-wave);
-            V shoulder=V.Transform(new V(side*22.5f,88-6*wave,-19),torso);
+            V shoulder=V.Transform(new V(side*24,88-6*wave,-10),torso);
             float crowded=Mesh.Clamp((68-(p.HandR.X-p.HandL.X))/23);
             float yaw=Math.Max(-.69f,Math.Min(.69f,(palm.X-shoulder.X)*.0063f-side*.19f));
             yaw*= (1-wave)*(1-.83f*grip)*(1-.82f*crowded);
@@ -23,9 +23,9 @@ namespace Bwaa
                         grip*(.105f-.19f*hit-.22f*p.Rolling);
             float roll=side*(.068f+.13f*lift-.049f*hit+.024f*p.Breath)+grip*(p.Right-p.Left)*.21f;
             float spread=side*(float)Math.Atan2(Math.Max(70,Math.Abs(palm.X-shoulder.X)),
-                                           shoulder.Y-palm.Y-.44f*(palm.Z-shoulder.Z)+122*(1-wave));
+                                           shoulder.Y-palm.Y+122*(1-wave));
             M hm=M.CreateRotationX(pitch+(1.57f-pitch)*wave)*M.CreateRotationY(yaw)*
-                 R(roll+(spread-roll)*wave)*M.CreateRotationX(.4145f*wave);
+                 R(roll+(spread-roll)*wave);
             // Rotate around the loaded pad so banking toward a button
             // doesn't slide the contact away from the moving shell.
             V pad=V.UnitY*17;
@@ -35,14 +35,14 @@ namespace Bwaa
             V wrist=V.Transform(new V(0,0,-20),hm);
             float folded=Mesh.Clamp(1-(wrist-shoulder).Length()/198);
             V elbow=V.Lerp(shoulder,wrist,.49f)+.25f*p.FollowThrough(side);
-            elbow.X+=side*(18+33*folded+7*lift)*(1-.87f*wave);
-            elbow.Y+=10+7*folded+3*hit-10*wave;
-            elbow.Z-=(17+17*folded)*(1-wave);
+            elbow.X+=side*(13+24*folded+7*lift)*(1-.87f*wave);
+            elbow.Y+=7+5*folded+3*hit-9*wave;
+            elbow.Z-=(5+7*folded)*(1-wave);
 
             // When reaching across the body, first come around the flank
             // and then cross in front. This also frees the feet at rest.
             V center=V.Transform(new V(0,111,0),torso);
-            float inward=Mesh.Clamp((87-(wrist.X-center.X)*side)/76)*(1-wave);
+            float inward=Mesh.Clamp((62-(wrist.X-center.X)*side)/57)*(1-wave);
             float outside=side*(elbow.X-center.X);
             elbow.X+=side*Math.Max(0,75-outside)*inward;
             float advance=Math.Max(0,52-elbow.Z)*inward;

@@ -6,18 +6,27 @@ namespace Bwaa {
  class Range {
     static int minY=500,maxY=-1,clipCount=0,count;static string which;
     static unsafe void Check(Scene s,Surface b,Pose p,string label,bool save){
-        s.Render(b.Buffer,b.Width,p); count++;
-        byte* v=(byte*)b.Buffer;
-        int xend=b.Width*4;
-        for(int y=0;y<b.Height;y++){
-          for(int x=3;x<xend;x+=4){
-            if(v[y*xend+x]<65)continue;
-            if(y<minY){minY=y;which=label;}
-            if(y>maxY)maxY=y;
-            if(y==0||y==b.Height-1||x==3||x==xend-1){clipCount++;break;}
+        for(int view=0;view<16;view++){
+          s.Render(b.Buffer,b.Width,p,true,view*Scene.ViewStep); count++;
+          byte* v=(byte*)b.Buffer+3;
+          int stride=b.Width*4;
+          // Check all four sides at every angle. Sample only rows that
+          // could expand the global vertical bounds.
+          bool clipped=false;
+          for(int y=0;y<b.Height;y++){
+            byte* row=v+y*stride;
+            if(row[0]>=65 || row[stride-4]>=65)clipped=true;
+            if(y>=minY && y<=maxY && y!=0 && y!=b.Height-1)continue;
+            for(int x=0;x<stride;x+=4)if(row[x]>=65){
+              if(y<minY){minY=y;which=label+" view="+view;}
+              if(y>maxY)maxY=y;
+              if(y==0 || y==b.Height-1)clipped=true;
+              break;
+            }
           }
+          if(clipped && ++clipCount<=5)Console.WriteLine("Clip: {0} view={1}",label,view);
+          if(save && view==Scene.DefaultView)b.Image.Save(Path.Combine(@"bin\poses",label+".png"),ImageFormat.Png);
         }
-        if(save)b.Image.Save(Path.Combine(@"bin\poses",label+".png"),ImageFormat.Png);
     }
     [STAThread]static void Main(){
         Directory.CreateDirectory(@"bin\poses");

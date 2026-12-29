@@ -11,7 +11,8 @@ namespace Bwaa
         internal const int Count = 65;
         internal const float Travel = 4.2f;
         const float Pitch = 260f / 15, Step = 21.6f, Cx = -51.5f, Cz = 119;
-        const int Ivory = 0xFFF4DF, Peach = 0xFFBE98, Orange = 0xFF7D48;
+        const int Ivory = 0xFFF6E6, Blush = 0xFFD8CB, Rose = 0xF3AA9F, Mint = 0xB1E5D5;
+        const float MatTop = 380.35f;
         static readonly V[] pos = new V[Count];
         static readonly float[] width = new float[Count];
         static readonly int[] codes = {
@@ -77,7 +78,7 @@ namespace Bwaa
 
         readonly Gpu gpu;
         readonly int board, shadow, spill, mouse, left, right, roller, indicator, rimLight;
-        readonly int caps;
+        readonly int caps, mat;
 
         // Loft a rounded rectangle through several profiles. Rounded edges
         // and the change from a bevel to a recessed well are real geometry.
@@ -109,27 +110,64 @@ namespace Bwaa
             for (int i = start; i < c; i++) m.Tri(c, i, i + 1 == c ? start : i + 1);
         }
 
+        static Mesh Mat()
+        {
+            var m = new Mesh();
+            // The underside and rolled piping remain visible from shallow angles.
+            // Leave a narrow cream welt between the mint edge and the pink inlay.
+            int a = Rim(m,-1,385,469,310,17,-1,0x638D88,12);
+            Close(m,a,385,0x638D88,true);
+            a = Rim(m,a,384.1f,474,315,19.5f,-.52f,0x83B6AB,12);
+            a = Rim(m,a,382.4f,476,317,20.5f,0,0x94C9BC,12);
+            a = Rim(m,a,380.7f,474,315,19.5f,.75f,0xAFDCD0,12);
+            a = Rim(m,a,380.1f,471,312,18,1,0xC6E8DC,12);
+            a = Rim(m,a,380.2f,462,303,13.5f,1,0xB5DBD0,12);
+            a = Rim(m,a,MatTop,460,301,12.5f,1,0xFFF3DD,12);
+            a = Rim(m,a,MatTop,456,297,10.5f,1,0xFFF3DD,12);
+            a = Rim(m,a,MatTop,454,295,9.5f,1,0xF6D8CD,12);
+            Close(m,a,MatTop,0xF5C5C1);
+            // Small tonal paw prints on the fabric, clear of the mouse travel.
+            for (int x=-1; x<=1; x+=2) for (int z=-1; z<=1; z+=2)
+            {
+                var print = new Mesh();
+                print.Ball(new V(0,0,4),new V(9,.12f,7),Ivory,18,6);
+                for (int toe=-1; toe<=1; toe++)
+                    print.Ball(new V(8*toe,0,3*toe*toe-8),new V(3.4f,.12f,4.5f),Ivory,12,6);
+                m.Add(print,M.CreateRotationY(x*z*.44f)*M.CreateTranslation(x*208,MatTop-.03f,z*126));
+            }
+            return m;
+        }
+
+        // Draw the solid surface before the translucent foot and desk shadows.
+        internal void DrawMat() { gpu.Draw(mat,M.CreateTranslation(0,0,58.5f),0,0); }
+
         static Mesh Case()
         {
             var m = new Mesh();
-            int a = Rim(m,-1,379,262,107,9,-1,0x873526,9);
-            Close(m,a,379,0x873526,true);
-            a = Rim(m,a,377.8f,269,114,11,-.54f,0xC4462C,9);
-            a = Rim(m,a,374.6f,272,117,12,0,0xF76A3F,9);
-            a = Rim(m,a,372.4f,272,117,12,.18f,0xFC8250,9);
-            a = Rim(m,a,371.6f,270,115,11,1,0xBB5639,9);
-            a = Rim(m,a,371.2f,270,115,11,-.65f,0xE8825F,9);
-            a = Rim(m,a,370,273,118,12,0,0xFFB18D,9);
-            a = Rim(m,a,363,273,118,12,.1f,0xFFC198,9);
-            a = Rim(m,a,360.5f,271.5f,116.5f,11,.73f,0xFFDCB8,9);
-            a = Rim(m,a,359.6f,267,112,9,1,0xFFEDD0,9);
-            a = Rim(m,a,359.6f,261.5f,109.4f,5.4f,1,0xF7CCA8,9);
-            a = Rim(m,a,360.9f,260,108,5,0,0x95543D,9);
-            a = Rim(m,a,363,260,108,5,1,0x4C302B,9);
-            Close(m,a,363,0x3A2324);
+            int a = Rim(m,-1,MatTop,262,107,9,-1,0x886875,9);
+            Close(m,a,MatTop,0x886875,true);
+            a = Rim(m,a,377.8f,269,114,11,-.54f,0xC48B98,9);
+            a = Rim(m,a,376.6f,272,117,12,0,0xEBA1B8,9);
+            a = Rim(m,a,372.4f,272,117,12,.18f,0xFFCDD1,9);
+            a = Rim(m,a,371.6f,270,115,11,1,0xBA8386,9);
+            a = Rim(m,a,371.2f,270,115,11,-.65f,0xEBAFA5,9);
+            a = Rim(m,a,370,273,118,12,0,0xF6C1B8,9);
+            a = Rim(m,a,363,273,118,12,.1f,0xFFE2D9,9);
+            a = Rim(m,a,360.5f,271.5f,116.5f,11,.73f,0xFFF0E6,9);
+            a = Rim(m,a,359.6f,267,112,9,1,0xFFF6F0,9);
+            a = Rim(m,a,359.6f,261.5f,109.4f,5.4f,1,0xF2D0C7,9);
+            a = Rim(m,a,360.9f,260,108,5,0,0xBD918B,9);
+            a = Rim(m,a,363,260,108,5,1,0x855D60,9);
+            Close(m,a,363,0x593F47);
+            // A diffuser along both faces of the lower shell, below the
+            // per-switch lights. Interpolate the tints in the vertex colours.
+            int[] tints = {0xFFA6D1,0xD1BBFF,0xA9DFFF,0xA2F5D2,0xFFEEA6,0xFFBAA0,0xFFA8B3};
+            for (int s=-1; s<=1; s+=2)
+                m.Grid(tints.Length-1,1,(u,v)=>new V((u-.5f)*248,372.4f+4.2f*v,s*58.65f),
+                    (u,v)=>tints[(int)Math.Round(u*(tints.Length-1))],s<0);
             // Three little indicator windows recessed into the front rail.
             for (int i = 0; i < 3; i++)
-                m.Ball(new V(97+10*i,365.6f,59),new V(3.9f,1.95f,.55f),0x8B4832,16,8);
+                m.Ball(new V(97+10*i,365.6f,59),new V(3.9f,1.95f,.55f),0x9B7775,16,8);
             return m;
         }
 
@@ -201,12 +239,15 @@ namespace Bwaa
         static Mesh Keycap(int index)
         {
             int code = codes[index];
-            int top = code == 13 || code == 27 || code == 32 ? Orange :
-                (code < 32 || code > 90 && code < 187 || code >= 219 || code == 189 || code == 187) ? Peach : Ivory;
-            int side = top == Ivory ? 0xD9BDA5 : top == Orange ? 0xD04E2C : 0xE59168;
+            bool letter = code >= 'A' && code <= 'Z';
+            int top = code == 13 || code == 27 || code == 8 || code == 46 ? Rose :
+                code == 32 || (letter && pos[index].Z == Cz) ? Blush :
+                letter || (code >= '0' && code <= '9') ? Ivory : Mint;
+            int side = top == Ivory ? 0xE8D7BC : top == Mint ? 0x8ABCAD :
+                       top == Blush ? 0xDEACA4 : 0xD98178;
             var m = new Mesh();
             float w = width[index]-1.6f;
-            int a = Rim(m,-1,13.2f,w,20.6f,3.2f,0,0x734035);
+            int a = Rim(m,-1,13.2f,w,20.6f,3.2f,0,0x906F71);
             a = Rim(m,a,7.6f,w-.6f,20,3.3f,.09f,side);
             a = Rim(m,a,2.1f,w-1.7f,17.9f,3.3f,.18f,side);
             a = Rim(m,a,.5f,w-2.5f,16.3f,3.3f,.74f,top);
@@ -221,10 +262,10 @@ namespace Bwaa
                     Mesh ear = new Mesh();
                     ear.Ball(V.Zero,new V(1.65f,.5f,3.8f),Ivory,14,8);
                     m.Add(ear,M.CreateRotationY(-s*.32f)*M.CreateTranslation(s*2.5f,-.25f,-3));
-                    m.Ball(new V(s*2.1f,-.63f,2.1f),new V(.8f,.35f,1),0x9A432A,10,6);
+                    m.Ball(new V(s*2.1f,-.63f,2.1f),new V(.8f,.35f,1),0x98686B,10,6);
                 }
             }
-            else Stamp(m,code,top == Orange ? Ivory : 0x89604E);
+            else Stamp(m,code,top == Mint ? 0x517873 : 0x94686A);
             return m;
         }
 
@@ -236,27 +277,41 @@ namespace Bwaa
             return new V(x,21.3f-(21.7f-inset)*Mesh.Cos(a)*f*(1-.14f*t),(42-inset)*t);
         }
 
-        static void Shell(Mesh m, int side, float from, float to, int rgb, float inset)
+        static void Shell(Mesh m, int side, float from, float to, int rgb)
         {
-            // The buttons meet along a narrow valley. A darker continuous
-            // lining behind it also closes the hinge gap during a click.
-            m.Grid(side == 0 ? 36 : 20,22,(u,v) =>
+            m.Grid(side == 0 ? 48 : 24,28,(u,v) =>
             {
-                float a = (side == 0 ? u*2-1 : side < 0 ? u-1 : u)*Mesh.Pi*.5f;
-                return Dome(side,a,from+(to-from)*v,inset);
+                float b = from+(to-from)*v;
+                if (side == 0) return Dome(0,(u-.5f)*Mesh.Pi,b,0);
+                // Cut each moving button at a constant height on the dome.
+                // Even at full hinge travel its tip stays above the base.
+                float limit = Mesh.Cos(b)*(1-.14f*Mesh.Sin(b));
+                float arc = (float)Math.Acos(Mesh.Clamp(.314f/limit));
+                return Dome(side,(side < 0 ? u-1 : u)*arc,b,0);
             },(u,v) => rgb);
         }
 
         static Mesh MouseBase()
         {
             var m = new Mesh();
-            m.Ball(new V(0,24,0),new V(29.4f,5,42),0xD85F3F,40,12);
-            m.Ball(new V(0,22,0),new V(29.7f,4.3f,42.3f),Orange,40,12);
-            Shell(m,0,-Mesh.Pi/2,Mesh.Pi/2,0x6D4132,5.5f);
-            m.Ball(new V(0,16.9f,13),new V(1.52f,14,26),0x6D4132,24,12);
-            Shell(m,0,-Mesh.Pi/2,-.21f,Peach,0);
+            // A stationary shell rounds into a broad sole. The front rolls
+            // under the moving switches, leaving space for the downward stroke.
+            m.Grid(56,14,(u,v)=>{
+                float a = u*Mesh.Pi*2, b = v*Mesh.Pi*.5f;
+                float r = (float)Math.Pow(Math.Max(0,Mesh.Cos(b)),.39);
+                float z = r*Mesh.Cos(a);
+                return new V(29.5f*r*Mesh.Sin(a)*(1-.07f*z),21.3f+(MatTop-371.3f)*Mesh.Sin(b),42*z);
+            },(u,v)=>v<.29f ? 0xFFF6ED : v<.51f ? 0xB5DED1 : 0x719F97);
+            m.Grid(52,36,(u,v)=>{
+                float a = (u-.5f)*Mesh.Pi, b = -.21f+(Mesh.Pi*.5f+.21f)*v;
+                V p = Dome(0,a,b,0);
+                float cut = Mesh.Clamp((15.4f-p.Y)/7.5f);
+                return Dome(0,a,b,5.5f*cut*cut*(3-2*cut));
+            },(u,v)=>0xFFF6ED);
+            m.Ball(new V(0,16.9f,13),new V(1.52f,14,26),0x926D70,24,12);
+            Shell(m,0,-Mesh.Pi/2,-.21f,0xFFF7EF);
             var socket = new Mesh();
-            socket.Ball(V.Zero,new V(5.8f,1.15f,9.6f),0x713F31,24,12);
+            socket.Ball(V.Zero,new V(5.8f,1.15f,9.6f),0x876469,24,12);
             m.Add(socket,M.CreateRotationX(-.3f)*M.CreateTranslation(0,2.8f,17));
             return m;
         }
@@ -264,12 +319,12 @@ namespace Bwaa
         static Mesh Wheel()
         {
             var m = new Mesh();
-            m.Ball(V.Zero,new V(4.85f,7,7),0xA7442F,22,18);
+            m.Ball(V.Zero,new V(4.85f,7,7),0x679E9B,22,18);
             for (int i=0; i<18; i++)
             {
                 float a = i*Mesh.Pi/9;
                 V p = new V(0,Mesh.Cos(a)*6.7f,Mesh.Sin(a)*6.7f);
-                m.Ball(p,new V(4.15f,.86f,.86f),i%6 == 0 ? 0xFFF4CA : Orange,12,6);
+                m.Ball(p,new V(4.15f,.86f,.86f),i%6 == 0 ? Ivory : Mint,12,6);
             }
             return m;
         }
@@ -277,6 +332,7 @@ namespace Bwaa
         internal Desk(Gpu gpu)
         {
             this.gpu = gpu;
+            mat = Mat().Upload(gpu);
             board = Case().Upload(gpu);
             // A single static mesh replaces 65 draws. Reserve the unused UV
             // on each cap for its index and pass the live pressures together.
@@ -293,18 +349,18 @@ namespace Bwaa
             caps=keys.Upload(gpu);
             mouse = MouseBase().Upload(gpu);
             var l = new Mesh(); var r = new Mesh();
-            Shell(l,-1,-.17f,Mesh.Pi/2,Ivory,0);
-            Shell(r,1,-.17f,Mesh.Pi/2,Ivory,0);
+            Shell(l,-1,-.17f,1.2f,Blush);
+            Shell(r,1,-.17f,1.2f,Blush);
             left = l.Upload(gpu); right = r.Upload(gpu);
             roller = Wheel().Upload(gpu);
             var lamp = new Mesh();
-            lamp.Ball(V.Zero,new V(2.95f,1.16f,.6f),0xFFF1AB,14,7);
+            lamp.Ball(V.Zero,new V(2.95f,1.16f,.6f),0xCCFFDF,14,7);
             indicator = lamp.Upload(gpu);
             var rail = new Mesh();
             rail.Ball(V.Zero,new V(11.7f,1.74f,.99f),0xFFF776,16,8);
             rimLight = rail.Upload(gpu);
             var plane = new Mesh();
-            plane.Grid(1,1,(u,v) => new V(2*u-1,0,2*v-1),(u,v) => 0x43221F);
+            plane.Grid(1,1,(u,v) => new V(2*u-1,0,2*v-1),(u,v) => 0x583541);
             shadow = plane.Upload(gpu);
             var light = new Mesh();
             light.Grid(1,1,(u,v) => new V(2*u-1,0,2*v-1),(u,v) => 0xFF8310);
@@ -315,13 +371,23 @@ namespace Bwaa
         {
             gpu.Draw(shadow,M.CreateScale(width,1,depth)*M.CreateTranslation(center),3,strength);
         }
+        // Keep each soft spot entirely on the key bed. The top row and
+        // the outer columns otherwise leave floating patches in profile.
+        void CapSpot(int mesh, V center, float width, float depth, float strength)
+        {
+            float x0 = Math.Max(Cx-130,center.X-width), x1 = Math.Min(Cx+130,center.X+width);
+            float z0 = Math.Max(Cz-54,center.Z-depth), z1 = Math.Min(Cz+54,center.Z+depth);
+            if (x0 >= x1 || z0 >= z1) return;
+            M shape = M.CreateScale((x1-x0)*.5f,1,(z1-z0)*.5f);
+            gpu.Draw(mesh,shape*M.CreateTranslation((x0+x1)*.5f,center.Y,(z0+z1)*.5f),3,strength);
+        }
         void Contact(V hand, float contact)
         {
             float edge = Mesh.Clamp(Math.Min(Math.Min(hand.X+191,89-hand.X),
                                     Math.Min(hand.Z-53,184-hand.Z))/14);
             float h = Mesh.Clamp((339-hand.Y)/60);
             if (edge > 0 && h < 1)
-                Shade(new V(hand.X,349.1f,hand.Z),33+12*h,44+12*h,(.27f+.22f*contact)*(1-h)*edge);
+                CapSpot(shadow,new V(hand.X,349.1f,hand.Z),33+12*h,44+12*h,(.27f+.22f*contact)*(1-h)*edge);
         }
         static M Button(float press, M body)
         {
@@ -346,11 +412,11 @@ namespace Bwaa
             V center = new V(Cx,0,Cz);
             M body = M.CreateTranslation(p.MousePos);
             gpu.Blend(true);
-            Shade(new V(Cx,380,130),196,100,.34f);
-            Shade(new V(Cx-67,380,131),99,85,.29f);
-            Shade(new V(Cx+67,380,131),99,85,.29f);
-            Shade(p.MousePos+new V(0,30,3),52,68,.37f);
-            Shade(p.MousePos+new V(0,30,1),37,48,.46f);
+            Shade(new V(Cx,380,127),182,89,.42f);
+            Shade(new V(Cx-78,380,131),106,85,.39f);
+            Shade(new V(Cx+78,380,131),106,85,.39f);
+            Shade(p.MousePos+new V(-3,30,3),52,68,.44f);
+            Shade(p.MousePos+new V(0,30,1),40,53,.59f);
             gpu.Blend(false);
             gpu.Draw(board,M.CreateTranslation(center),0,0);
             gpu.KeyPressures(p.Keys);
@@ -380,16 +446,13 @@ namespace Bwaa
             float grip = Mesh.Clamp(1-(delta.X*delta.X+delta.Z*delta.Z)/1156f)
                        * Mesh.Clamp(1+(delta.Y+17)/20);
             if (grip > .01f)
-                Shade(p.MousePos+new V(delta.X*.55f,-.7f,12+delta.Z*.34f),27,38,
+                Shade(p.MousePos+new V(delta.X*.36f,-.7f,5+delta.Z*.28f),24,30,
                       (.32f+.21f*p.ContactR)*grip);
             // A hand completely covers a single switch. Let a little of its
             // orange backlight spill across the neighbouring caps as well.
             if (max > .02f) for (int i=0; i<Count; i++) if (p.Keys[i] > .02f)
             {
-                V at = pos[i];
-                at.X = Math.Min(69,Math.Max(-172,at.X));
-                at.Z = Math.Min(164,Math.Max(90,at.Z+8));
-                gpu.Draw(spill,M.CreateScale(35,1,52)*M.CreateTranslation(at-V.UnitY*1.2f),3,.73f*p.Keys[i]);
+                CapSpot(spill,pos[i]+new V(0,-1.2f,8),35,52,.73f*p.Keys[i]);
             }
             gpu.Blend(false);
         }
