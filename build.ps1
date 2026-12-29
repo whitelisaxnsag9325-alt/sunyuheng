@@ -1,0 +1,23 @@
+param([switch]$Preview, [switch]$Test)
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $options = @('/nologo','/optimize+','/unsafe','/platform:x64','/codepage:65001',
+                 '/r:System.Numerics.dll','/r:System.Numerics.Vectors.dll',
+                 '/r:System.Drawing.dll','/r:System.Windows.Forms.dll',
+                 '/resource:src\bwaa.vert,bwaa.vert','/resource:src\bwaa.frag,bwaa.frag')
+    New-Item -Type Directory -Force -Path bin | Out-Null
+    if ($Test) {
+        & $compiler @options /target:exe /main:Bwaa.InputTests /out:bin\InputTests.exe src\*.cs tests\InputTests.cs
+        if ($LASTEXITCODE) { throw 'Test build failed.' }
+        & .\bin\InputTests.exe
+        if ($LASTEXITCODE) { throw 'Input tests failed.' }
+    }
+    if ($Preview) {
+        & $compiler @options /target:exe /main:Bwaa.Preview /out:bin\Preview.exe src\*.cs tests\Preview.cs
+    } else {
+        & $compiler @options /target:winexe /win32icon:bwaa.ico /out:bin\Bwaa.exe src\*.cs
+    }
+    if ($LASTEXITCODE) { throw 'Build failed.' }
+} finally { Pop-Location }

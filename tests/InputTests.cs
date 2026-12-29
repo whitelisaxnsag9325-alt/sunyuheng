@@ -1,0 +1,173 @@
+using System;
+using System.Drawing;
+
+namespace Bwaa
+{
+    // Deterministic, in-process packet fixtures. No window, input registration
+    // or OS input injection. Only the hit test needs a memory-backed GDI surface.
+    internal sealed class InputTests
+    {
+        static int passed;
+        readonly Pose pose = new Pose();
+        readonly Switches switches;
+        int frame;
+        double Now { get { return frame / 120.0; } }
+        InputTests() { switches = new Switches(pose); pose.Tick(0); }
+        void Advance(int frames = 48)
+        {
+            while (frames-- > 0) { frame++; pose.Tick(Now); }
+        }
+        static void Check(bool ok, string name)
+        {
+            if (!ok) throw new InvalidOperationException(name);
+            passed++;
+        }
+
+        static unsafe int Decode(uint type, byte[] packet, out int vk, out int delta, out int physical)
+        {
+            fixed (byte* data = packet)
+                return Native.DecodeAction(type, data, out vk, out delta, out physical);
+        }
+        static byte[] Keyboard(byte scan, byte flags, byte vk)
+        {
+            var packet = new byte[16];
+            packet[0] = scan; packet[2] = flags; packet[6] = vk;
+            return packet;
+        }
+        static void Modifiers()
+        {
+            int vk, delta, id;
+            Check(Decode(1, Keyboard(0x36,0,16), out vk, out delta, out id) == Native.KeyMake && vk == 161, "RShift make");
+            Check(Decode(1, Keyboard(0x36,1,16), out vk, out delta, out id) == Native.KeyBreak && vk == 161, "RShift break");
+            Check(Decode(1, Keyboard(0x1d,2,17), out vk, out delta, out id) == Native.KeyMake && vk == 163, "RCtrl make");
+            Check(Decode(1, Keyboard(0x1d,0,17), out vk, out delta, out id) == Native.KeyMake && vk == 162, "LCtrl make");
+            Check(Decode(1, Keyboard(0xff,0,17), out vk, out delta, out id) == 0, "Ignore keyboard overrun");
+        }
+        void MouseButtons()
+        {
+            var packet = new byte[24];
+            packet[4] = 1; packet[5] = 4; // left down and RI_MOUSE_WHEEL
+            packet[6] = 136; packet[7] = 255; // signed -120
+            int vk, delta, id;
+            int flags = Decode(0, packet, out vk, out delta, out id);
+            Check(flags == 0x401 && delta == -120, "Signed wheel delta");
+            switches.Mouse(flags, delta, false, Now); Advance();
+            Check(pose.Left > .99 && pose.Scroll < -.9, "Left and wheel");
+            switches.Mouse(4 | 16, 0, false, Now); Advance();
+            Check(pose.Left > .99 && pose.Right > .99 && pose.Middle > .99, "All buttons down");
+            switches.Mouse(8, 0, true, Now); Advance();
+            Check(pose.Left > .99 && pose.Right < .01 && pose.Middle > .99, "Release over menu");
+            switches.Mouse(2 | 32, 0, false, Now); Advance();
+            Check(pose.Left + pose.Right + pose.Middle < .01, "All buttons up");
+            switches.Mouse(4, 120, true, Now); Advance();
+            Check(pose.Right < .01 && pose.Scroll < -.9, "Ignore menu press and wheel");
+            switches.Mouse(4, 0, false, Now); Advance(60);
+            switches.Reconcile(Now, key => false); Advance();
+            Check(pose.Right > .99, "Transient mouse miss");
+            switches.Reconcile(Now, key => false); Advance();
+            Check(pose.Right < .01, "Recover lost mouse release");
+        }
+        void HeldKeys()
+        {
+            IntPtr a = (IntPtr)1, b = (IntPtr)2;
+            int k = Desk.KeyIndex('P');
+            switches.Key(a, 25, 'P', true, false, Now);
+            switches.Key(a, 25, 'P', true, false, Now);
+            switches.Key(b, 25, 'P', true, false, Now); Advance();
+            Check(pose.Keys[k] > .99, "Repeated key on two keyboards");
+            switches.Key(a, 25, 'P', false, false, Now); Advance();
+            Check(pose.Keys[k] > .99, "Second device still holds");
+            switches.RemoveDevice(b); Advance();
+            Check(pose.Keys[k] < .01, "Device removal clears last hold");
+            switches.Key(a, 25, 'P', true, false, Now); Advance();
+            switches.Key(a, 25, 'Q', false, false, Now); Advance();
+            Check(pose.Keys[k] < .01, "Layout changed before break");
+            switches.Key(a, 25, 'P', true, false, Now); Advance(60);
+            switches.Reconcile(Now, key => false); Advance();
+            switches.Reconcile(Now, key => false); Advance();
+            Check(pose.Keys[k] < .01, "Recover lost key break");
+            switches.Key(a, 25, 'P', true, true, Now); Advance(10);
+            Check(pose.Keys[k] < .01, "Ignore menu key");
+            switches.Key(a, 25, 'P', false, false, Now);
+            switches.Key(a, 69, 0x13, true, false, Now); Advance(10);
+            bool struck = pose.Keys[Desk.KeyIndex(0x13)] > .9;
+            Advance();
+            Check(struck && pose.Keys[Desk.KeyIndex(0x13)] < .01, "Pause without break is a tap");
+        }
+        static void HitTest()
+        {
+            using (var s = new Surface(28, 28))
+            {
+                s.G.Clear(Color.Transparent);
+                s.G.FillRectangle(Brushes.DodgerBlue, 2, 3, 1, 1);
+                s.G.Flush();
+                Check(s.Solid(2, 3) && !s.Solid(3, 2) && !s.Solid(-1, 0) && !s.Solid(40, 1), "Alpha hit test");
+            }
+        }
+        void Animation()
+        {
+            pose.Aim(0, 0);
+            int vk, delta, id;
+            int action = Decode(1, Keyboard(0x1e, 0, 65), out vk, out delta, out id);
+            switches.Key((IntPtr)1, id, vk, action == Native.KeyMake, false, Now); Advance(90);
+            int k = Desk.KeyIndex('A');
+            Check(pose.Keys[k] > .99, "Held A cap");
+            Check(Math.Abs(pose.HandL.X - Desk.KeyPos(k).X) < 1, "Left hand tracks A");
+            action = Decode(1, Keyboard(0x1e, 1, 65), out vk, out delta, out id);
+            switches.Key((IntPtr)1, id, vk, action == Native.KeyMake, false, Now); Advance();
+            Check(pose.Keys[k] < .01, "Released A cap");
+            pose.Aim(.95f, -.91f); Advance();
+            Check(pose.LookX > .64 && pose.LookY < -.58 && pose.Lean > .07, "Eyes and head track cursor");
+            Check(pose.Grip > .99 && pose.HandR.X > 165, "Mouse grip");
+            var packet = new byte[24];
+            packet[4] = 1; packet[5] = 4; packet[6] = 120;
+            action = Decode(0, packet, out vk, out delta, out id);
+            switches.Mouse(action, delta, false, Now); Advance();
+            Check(pose.Left > .99 && pose.Right < .01 && pose.Scroll > .9, "Left and positive wheel");
+            switches.Mouse(2 | 4 | 16, 0, false, Now); Advance();
+            Check(pose.Left < .01 && pose.Right > .99 && pose.Middle > .99, "Right plus middle");
+            switches.Clear(); Advance();
+            Check(pose.Right < .01 && pose.Middle < .01 && pose.Grip < .01, "Disable input");
+        }
+
+        void Interaction()
+        {
+            pose.Key('G', true); pose.Key('H', true); Advance(25);
+            Check(pose.HandR.X-pose.HandL.X>=42.9f, "Adjacent keys keep palms separate");
+            Check(pose.Keys[Desk.KeyIndex('G')]>.98 && pose.Keys[Desk.KeyIndex('H')]>.98, "Two held switches");
+            pose.Key('G', false);pose.Key('H', false);Advance();
+            pose.Surprise();Advance(28);
+            Check(pose.Joy>.98 && pose.HandL.Y<235, "Double click raises hands");
+            pose.Key('F',true); Advance(25);
+            Check(pose.Joy<.01 && pose.HandL.Y>310, "Typing interrupts celebration");
+            pose.Key('F',false); Advance(30);
+            pose.Aim(0,0);Advance();
+            Check(pose.Grip<.01, "First cursor sample does not count as movement");
+            pose.Aim(-.94f, .73f);Advance();
+            Check(pose.MousePos.X<130 && pose.MousePos.Z>130,"Mouse moves on two axes");
+            pose.Mouse(1,0);pose.Mouse(0,0);Advance(8);
+            Check(pose.Left>.9,"Short mouse press remains visible");
+            pose.Demo(); Advance(900);pose.Key('W', true);Advance(15);
+            Check(pose.Keys[Desk.KeyIndex('W')]>.98 && pose.Grip<.025, "Demo gives control back");
+            pose.Key('W',false);Advance(210);
+            Check(!pose.Busy,"Return to idle frame rate");
+        }
+
+        [STAThread]
+        static int Main()
+        {
+            try
+            {
+                Modifiers();
+                new InputTests().MouseButtons();
+                new InputTests().HeldKeys();
+                HitTest();
+                new InputTests().Animation();
+                new InputTests().Interaction();
+                Console.WriteLine("Passed {0} offline input and animation checks.", passed);
+                return 0;
+            }
+            catch (Exception e) { Console.Error.WriteLine("Failed check {0}: {1}", passed + 1, e); return 1; }
+        }
+    }
+}

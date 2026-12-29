@@ -1,0 +1,490 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Bwaa
+{
+    internal static class Host
+    {
+        internal static void Run()
+        {
+            bool first;
+            using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset,
+                                                    @"Local\Bwaa.DesktopPet.Restore", out first))
+            {
+                if (!first) { signal.Set(); return; }
+                using (var pet = new PetWindow())
+                {
+                    IntPtr window = pet.Handle;
+                    var wake = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
+                        Native.PostMessageW(window, PetWindow.RestoreMessage, IntPtr.Zero, IntPtr.Zero);
+                    }, null, Timeout.Infinite, false);
+                    try { Application.Run(pet); }
+                    finally { wake.Unregister(null); }
+                }
+            }
+        }
+    }
+
+    // Transient switch state only. No character conversion or keystroke history.
+    internal sealed class Switches
+    {
+        struct Held
+        {
+            internal IntPtr Device;
+            internal int Physical, Vk;
+            internal double Check;
+            internal bool Missing;
+        }
+        readonly List<Held> keys = new List<Held>(8);
+        readonly Pose pose;
+        int buttons, missing;
+        double checkButtons;
+        static readonly int[] mouseVk = { 1, 2, 4 };
+
+        internal Switches(Pose pose) { this.pose = pose; }
+        internal void Clear()
+        {
+            keys.Clear();
+            buttons = missing = 0;
+            pose.ResetInput();
+        }
+        bool HeldElsewhere(int vk)
+        {
+            for (int i = 0; i < keys.Count; i++) if (keys[i].Vk == vk) return true;
+            return false;
+        }
+        void Release(int index)
+        {
+            int vk = keys[index].Vk;
+            keys.RemoveAt(index);
+            if (vk != 0 && !HeldElsewhere(vk)) pose.Key(vk, false);
+        }
+        internal void RemoveDevice(IntPtr device)
+        {
+            for (int i = keys.Count - 1; i >= 0; i--)
+                if (keys[i].Device == device) Release(i);
+        }
+        internal void Key(IntPtr device, int physical, int vk, bool down, bool inMenu, double t)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                var k = keys[i];
+                if (k.Device != device || k.Physical != physical) continue;
+                if (!down) { Release(i); return; }
+                k.Check = t + .45;
+                k.Missing = false;
+                keys[i] = k;
+                return; // hardware repeat
+            }
+            if (!down) return;
+            // Pause may arrive without a matching break packet.
+            if (vk == 0x13)
+            {
+                if (!inMenu) { pose.Key(vk, true); pose.Key(vk, false); }
+                return;
+            }
+            if (!inMenu && !HeldElsewhere(vk)) pose.Key(vk, true);
+            keys.Add(new Held { Device = device, Physical = physical, Vk = inMenu ? 0 : vk, Check = t + .45 });
+        }
+        internal void Mouse(int flags, int wheel, bool inMenu, double t)
+        {
+            // RAWMOUSE uses successive down/up bit pairs for left, right and middle.
+            int down = (flags & 1) | ((flags >> 1) & 2) | ((flags >> 2) & 4);
+            int up = ((flags >> 1) & 1) | ((flags >> 2) & 2) | ((flags >> 3) & 4);
+            if (inMenu) down = wheel = 0;
+            down &= ~buttons;
+            if (down != 0 || wheel != 0)
+            {
+                buttons |= down;
+                missing &= ~down;
+                if (down != 0) checkButtons = t + .4;
+                pose.Mouse(buttons, wheel);
+            }
+            if ((buttons & up) != 0)
+            {
+                buttons &= ~up;
+                missing &= buttons;
+                pose.Mouse(buttons, 0);
+            }
+        }
+        // Only check switches already down. Two misses recover from a lost break
+        // after a secure desktop switch, disconnected device or other interruption.
+        internal void Reconcile(double t, Func<int, bool> isDown)
+        {
+            for (int i = keys.Count - 1; i >= 0; i--)
+            {
+                var k = keys[i];
+                if (t < k.Check) continue;
+                bool up = k.Vk == 0 || !isDown(k.Vk);
+                if (up && k.Missing) { Release(i); continue; }
+                k.Missing = up;
+                k.Check = t + .2;
+                keys[i] = k;
+            }
+            if (buttons == 0 || t < checkButtons) return;
+            int absent = 0;
+            for (int i = 0; i < 3; i++)
+                if ((buttons & (1 << i)) != 0 && !isDown(mouseVk[i])) absent |= 1 << i;
+            if ((missing & absent) != 0)
+            {
+                buttons &= ~(missing & absent);
+                pose.Mouse(buttons, 0);
+            }
+            missing = absent & buttons;
+            checkButtons = t + .2;
+        }
+    }
+
+    internal sealed class PetWindow : Form
+    {
+        const int Layered = 0x80000, NoActivate = 0x08000000, ToolWindow = 0x80, Transparent = 0x20;
+        internal const int RestoreMessage = 0x8027;
+        const int ActiveRate = 120, IdleRate = 30;
+        static readonly Func<int, bool> isDown = Native.IsDown;
+        readonly Pose pose = new Pose();
+        readonly Switches switches;
+        readonly Stopwatch time = new Stopwatch();
+        readonly Icon petIcon;
+        FrameClock clock;
+        Scene scene;
+        Surface surface;
+        NotifyIcon tray;
+        ContextMenuStrip menu;
+        Font menuFont, titleFont;
+        bool listening, linked = true, pass, stopped, arrange, pressing, dragging, aimed;
+        int logicalSize = 320, side;
+        Point origin, previous, press, grab, tap;
+        int grabbedSize;
+        double tapTime = -5, muteUntil;
+
+        internal PetWindow()
+        {
+            switches = new Switches(pose);
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            Text = "疯狂的兔子";
+            petIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? (Icon)SystemIcons.Application.Clone();
+            Icon = petIcon;
+            SetStyle(ControlStyles.Opaque | ControlStyles.AllPaintingInWmPaint, true);
+            Home();
+            ClientSize = new Size(side, side);
+            Location = origin;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var p = base.CreateParams;
+                p.ExStyle |= Layered | NoActivate | ToolWindow;
+                if (pass) p.ExStyle |= Transparent;
+                return p;
+            }
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            scene = new Scene();
+            BuildMenu();
+            tray = new NotifyIcon { Icon = petIcon, Text = "疯狂的兔子 · 左键唤回，右键菜单",
+                                   ContextMenuStrip = menu, Visible = true };
+            tray.MouseClick += delegate(object sender, MouseEventArgs a) {
+                if (a.Button == MouseButtons.Left) RestorePet();
+            };
+            pose.Tick(0);
+            Present();
+            time.Start();
+        }
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            clock = new FrameClock(Handle, ActiveRate);
+            SyncInput();
+        }
+
+        void SyncInput()
+        {
+            bool enable = linked && Visible && !stopped;
+            if (enable == listening) return;
+            switches.Clear();
+            aimed = false;
+            if (!Native.Listen(Handle, enable) && enable)
+            {
+                linked = false;
+                tray.ShowBalloonTip(3000, "键鼠联动未启动", "可右键选择「键鼠联动」重试。", ToolTipIcon.Warning);
+                return;
+            }
+            listening = enable;
+        }
+        void TogglePass()
+        {
+            int style = Native.GetWindowLongW(Handle, -20);
+            Native.SetWindowLongW(Handle, -20, pass ? style & ~Transparent : style | Transparent);
+            pass = (Native.GetWindowLongW(Handle, -20) & Transparent) != 0;
+            if (pass) tray.ShowBalloonTip(3000, Text, "已开启鼠标穿透。左击托盘兔子图标或重新运行程序可取消。", ToolTipIcon.Info);
+        }
+        void HidePet()
+        {
+            FinishPress(false);
+            Hide();
+            SyncInput();
+            clock.Set(0);
+        }
+        void RestorePet()
+        {
+            if (stopped || clock == null) return;
+            if (pass) TogglePass();
+            if (!Visible) Show();
+            arrange = true;
+            SyncInput();
+            clock.Set(ActiveRate);
+        }
+        void BuildMenu()
+        {
+            menuFont = new Font("Microsoft YaHei UI", 9.5f);
+            titleFont = new Font(menuFont, FontStyle.Bold);
+            menu = new ContextMenuStrip { Font = menuFont };
+            var title = menu.Items.Add("疯狂的兔子", petIcon.ToBitmap());
+            title.Font = titleFont;
+            title.ForeColor = Color.FromArgb(34, 100, 159);
+            title.ToolTipText = "左键拖动，双击互动";
+            menu.Items.Add(new ToolStripSeparator());
+            var sync = new ToolStripMenuItem("键鼠联动", null, delegate { linked = !linked; SyncInput(); });
+            menu.Items.Add(sync);
+            menu.Items.Add("播放演示", null, delegate { RestorePet(); pose.Demo(); });
+            var sizes = new ToolStripMenuItem("大小");
+            foreach (int value in new[] { 224, 320, 400, 480, 640 })
+            {
+                int pixels = value;
+                var item = new ToolStripMenuItem((pixels * 100 / 320) + "%", null, delegate {
+                    logicalSize = pixels;
+                    arrange = true;
+                });
+                sizes.DropDownItems.Add(item);
+                menu.Opening += delegate { item.Checked = logicalSize == pixels; };
+            }
+            menu.Items.Add(sizes);
+            var through = new ToolStripMenuItem("鼠标穿透", null, delegate { TogglePass(); });
+            menu.Items.Add(through);
+            menu.Items.Add("回到右下角", null, delegate { RestorePet(); Home(); });
+            var hide = menu.Items.Add("隐藏桌宠", null, delegate { if (Visible) HidePet(); else RestorePet(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("退出", null, delegate { Close(); });
+            menu.Opening += delegate {
+                FinishPress(false);
+                sync.Checked = linked;
+                through.Checked = pass;
+                hide.Text = Visible ? "隐藏桌宠" : "显示桌宠";
+            };
+            menu.Closed += delegate { muteUntil = time.Elapsed.TotalSeconds + .08; };
+        }
+
+        static Point Center(Rectangle r) { return new Point(r.Left + r.Width / 2, r.Top + r.Height / 2); }
+        void Fit(Rectangle area)
+        {
+            int target = (logicalSize * Native.Dpi(Center(area)) + 48) / 96;
+            side = Math.Max(1, Math.Min(target, Math.Min(area.Width, area.Height)));
+        }
+        void Clamp(Rectangle area)
+        {
+            origin.X = Math.Max(area.Left, Math.Min(area.Right - side, origin.X));
+            origin.Y = Math.Max(area.Top, Math.Min(area.Bottom - side, origin.Y));
+        }
+        void Home()
+        {
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            Fit(area);
+            origin = new Point(area.Right - side - side / 32, area.Bottom - side);
+            Clamp(area);
+        }
+        void Reflow()
+        {
+            Point center = new Point(origin.X + side / 2, origin.Y + side / 2);
+            Rectangle area = Screen.FromPoint(center).WorkingArea;
+            Fit(area);
+            origin = new Point(center.X - side / 2, center.Y - side / 2);
+            Clamp(area);
+            arrange = aimed = false;
+        }
+        bool Hit(Point p)
+        {
+            return !pass && surface != null && surface.Solid(p.X - origin.X, p.Y - origin.Y, 56);
+        }
+        void StartPress()
+        {
+            if (pass || pressing || !Native.GetCursorPos(out press)) return;
+            pressing = true;
+            grab = new Point(press.X - origin.X, press.Y - origin.Y);
+            grabbedSize = side;
+            Capture = true;
+            clock.Set(ActiveRate);
+        }
+        void Drag(Point p)
+        {
+            if (!dragging && Math.Abs(p.X - press.X) <= 4 && Math.Abs(p.Y - press.Y) <= 4) return;
+            dragging = true;
+            Rectangle area = Screen.FromPoint(p).WorkingArea;
+            Fit(area);
+            origin = new Point(p.X - grab.X * side / grabbedSize, p.Y - grab.Y * side / grabbedSize);
+            Clamp(area);
+        }
+        void FinishPress(bool allowTap)
+        {
+            if (!pressing) return;
+            Point p;
+            if (allowTap && Native.GetCursorPos(out p)) Drag(p);
+            double t = time.Elapsed.TotalSeconds;
+            Size slop = SystemInformation.DoubleClickSize;
+            if (!allowTap || dragging) tapTime = -5;
+            else if ((t - tapTime) * 1000 <= SystemInformation.DoubleClickTime &&
+                     Math.Abs(tap.X - press.X) <= slop.Width && Math.Abs(tap.Y - press.Y) <= slop.Height)
+            {
+                pose.Surprise();
+                tapTime = -5;
+            }
+            else { tap = press; tapTime = t; }
+            pressing = dragging = Capture = false;
+        }
+
+        void Raw(IntPtr packet)
+        {
+            int vk, delta, physical;
+            IntPtr device;
+            int action = Native.Action(packet, out vk, out delta, out device, out physical);
+            double t = time.Elapsed.TotalSeconds;
+            bool ui = menu.Visible || t < muteUntil;
+            if (action == Native.KeyMake || action == Native.KeyBreak)
+                switches.Key(device, physical, vk, action == Native.KeyMake, ui, t);
+            else if (action != 0)
+            {
+                Point p;
+                ui |= pressing || (delta == 0 && !pass && Native.GetCursorPos(out p) && Hit(p));
+                switches.Mouse(action, delta, ui, t);
+            }
+            if (!ui) clock.Set(ActiveRate);
+        }
+        void Frame()
+        {
+            if (stopped || !Visible) return;
+            if (arrange) Reflow();
+            double t = time.Elapsed.TotalSeconds;
+            Point p;
+            if ((listening || pressing) && Native.GetCursorPos(out p))
+            {
+                if (pressing)
+                {
+                    Drag(p);
+                    // Non-activating windows can lose capture outside the silhouette.
+                    if (!Native.IsDown(SystemInformation.MouseButtonsSwapped ? 2 : 1)) FinishPress(true);
+                }
+                else if (listening && !menu.Visible && t >= muteUntil && (!aimed || p != previous))
+                {
+                    var r = Screen.FromPoint(p).Bounds;
+                    int x = Math.Min(r.Width - 1, Math.Max(0, p.X - r.Left));
+                    int y = Math.Min(r.Height - 1, Math.Max(0, p.Y - r.Top));
+                    pose.Aim(x * 2f / Math.Max(1, r.Width - 1) - 1f, y * 2f / Math.Max(1, r.Height - 1) - 1f);
+                    previous = p;
+                    aimed = true;
+                }
+            }
+            if (listening) switches.Reconcile(t, isDown);
+            pose.Tick(t);
+            Present();
+            clock.Set(pressing || pose.Busy ? ActiveRate : IdleRate);
+        }
+        void Present()
+        {
+            if (surface == null || surface.Width != side)
+            {
+                var next = new Surface(side, side);
+                if (surface != null) surface.Dispose();
+                surface = next;
+            }
+            scene.Render(surface.Buffer, side, pose);
+            if (!surface.Show(Handle, origin.X, origin.Y)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == FrameClock.Tick)
+            {
+                if (clock != null && !stopped) { clock.Received(); Frame(); }
+                return;
+            }
+            if (m.Msg == RestoreMessage) { RestorePet(); return; }
+            if (!stopped)
+            {
+                Point p;
+                switch (m.Msg)
+                {
+                    case 0x21: m.Result = (IntPtr)3; return; // MA_NOACTIVATE
+                    case 0x84: // Only opaque painted pixels handle pointer input.
+                        int xy = unchecked((int)m.LParam.ToInt64());
+                        p = new Point((short)xy, (short)(xy >> 16));
+                        m.Result = (IntPtr)(Hit(p) ? 1 : -1);
+                        return;
+                    case 0xfe: // WM_INPUT_DEVICE_CHANGE
+                        if (listening && m.WParam == (IntPtr)2) switches.RemoveDevice(m.LParam);
+                        break;
+                    case 0xff: // WM_INPUT must reach DefWindowProc after decoding.
+                        if (listening && clock != null) Raw(m.LParam);
+                        break;
+                    case 0x201:
+                    case 0x203: if (clock != null) StartPress(); return;
+                    case 0x202: FinishPress(true); return;
+                    case 0x204: return;
+                    case 0x205:
+                        if (!pass && menu != null && Native.GetCursorPos(out p))
+                        {
+                            Native.SetForegroundWindow(Handle);
+                            menu.Show(this, PointToClient(p));
+                        }
+                        return;
+                    case 0x218: // suspend
+                        if (m.WParam == (IntPtr)4 && switches != null)
+                        {
+                            FinishPress(false);
+                            switches.Clear();
+                            aimed = false;
+                        }
+                        break;
+                    case 0x02e0: arrange = true; return; // DPI recalculated during next paint
+                    case 0x7e:
+                    case 0x1a: arrange = true; break;
+                }
+            }
+            base.WndProc(ref m);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !stopped)
+            {
+                stopped = true;
+                if (listening && IsHandleCreated) Native.Listen(Handle, false);
+                if (clock != null) clock.Dispose();
+                if (tray != null) { tray.Visible = false; tray.Dispose(); }
+                if (menu != null)
+                {
+                    if (menu.Items.Count != 0 && menu.Items[0].Image != null) menu.Items[0].Image.Dispose();
+                    menu.Dispose();
+                }
+                if (titleFont != null) titleFont.Dispose();
+                if (menuFont != null) menuFont.Dispose();
+                if (scene != null) scene.Dispose();
+                if (surface != null) surface.Dispose();
+                if (petIcon != null) petIcon.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}

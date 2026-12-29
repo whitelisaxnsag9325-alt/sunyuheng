@@ -1,0 +1,8 @@
+/bin/
+/out/
+/work/
+*.pdb
+*.user
+*.suo
+.vs/
+Thumbs.db
