@@ -132,14 +132,14 @@ namespace Bwaa
 
         void Interaction()
         {
-            pose.Key('G', true); pose.Key('H', true); Advance(25);
+            pose.Key('H', true); pose.Key('J', true); Advance(25);
             Check(pose.HandR.X-pose.HandL.X>=42.9f, "Adjacent keys keep palms separate");
-            Check(pose.Keys[Desk.KeyIndex('G')]>.98 && pose.Keys[Desk.KeyIndex('H')]>.98, "Two held switches");
-            pose.Key('G', false);pose.Key('H', false);Advance();
+            Check(pose.Keys[Desk.KeyIndex('H')]>.98 && pose.Keys[Desk.KeyIndex('J')]>.98, "Two held switches");
+            pose.Key('H', false);pose.Key('J', false);Advance(110);
             pose.Surprise();Advance(28);
-            Check(pose.Joy>.98 && pose.HandL.Y<235, "Double click raises hands");
+            Check(pose.Joy>.98 && pose.ContactL==1 && pose.ContactR==1, "Double click keeps palms seated");
             pose.Key('F',true); Advance(25);
-            Check(pose.Joy<.01 && pose.HandL.Y>310, "Typing interrupts celebration");
+            Check(pose.Joy<.01 && pose.HandL.Y>310, "Typing interrupts expression");
             pose.Key('F',false); Advance(30);
             pose.Aim(0,0);Advance();
             Check(pose.Grip<.01, "First cursor sample does not count as movement");

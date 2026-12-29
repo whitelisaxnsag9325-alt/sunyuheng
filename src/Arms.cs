@@ -6,60 +6,58 @@ namespace Bwaa
 {
     internal sealed partial class Scene
     {
+        // The CPU probe and shader share this cubic, including the wrist tangent.
+        internal struct ArmPath {
+            internal V root, guide, wrist, palm, front;
+            internal float handle;
+            internal M hand;
+            internal V EndGuide { get { return wrist-front*handle; } }
+        }
+        internal static ArmPath TraceArm(Pose p,M torso,int side){
+            float lift=p.Lift(side), grip=side>0?p.Grip:0;
+            float hit=side<0?p.HitL:p.HitR, touch=side<0?p.ContactL:p.ContactR;
+            V pad=V.UnitY*17;
+            V palm=OnDesk((side<0?p.HandL:p.HandR)+pad)-pad;
+            // Keep the shoulder embedded in the chest. The paw turns towards
+            // its target instead of making the wrist reverse at the last ring.
+            V root=V.Transform(new V(side*23,75,5),torso);
+            V reach=palm-root;
+            float yaw=.76f*(float)Math.Atan2(reach.X,Math.Max(36,reach.Z))-.07f*side;
+            yaw*=1-.48f*grip;
+            float pitch=-.105f+.32f*lift-.055f*hit+.025f*p.Breath+
+                        grip*(.23f-.15f*hit-.15f*p.Rolling);
+            float roll=side*(.05f+.08f*lift-.03f*hit+.02f*p.Breath)+grip*(p.Right-p.Left)*.18f;
+            M hand=M.CreateRotationX(pitch)*M.CreateRotationY(yaw)*R(roll);
+            // Banking around the loaded pad preserves the point of contact.
+            palm+=(pad-V.TransformNormal(pad,hand))*touch;
+            hand*=M.CreateTranslation(palm);
+            V front=V.TransformNormal(V.UnitZ,hand);
+            V wrist=palm-front*16;
+            V chord=wrist-root;
+            float length=chord.Length();
+            V axis=chord/length;
+            // The elbow bows in the plane perpendicular to the reach. Limit
+            // both lag and bow relative to the current length so the arm can
+            // neither kink on near keys nor turn backwards during a reversal.
+            V bow=new V(side*14,4+2*hit,-3)+p.FollowThrough(side)*.065f;
+            bow-=axis*V.Dot(axis,bow);
+            float limit=Math.Min(19,length*.36f);
+            bow*=limit/(float)Math.Sqrt(limit*limit+bow.LengthSquared());
+            return new ArmPath {root=root,guide=root+chord*.34f+bow,wrist=wrist,
+                                handle=length*.32f,palm=palm,hand=hand,front=front};
+        }
         void Arm(Pose p,M torso,int side){
-            // Keep the hand transform and the visible cap on the same plane.
-            // The two wrists turn at different speeds when leaving a wave.
-            float wave=p.Wave(side), lift=p.Lift(side);
+            ArmPath a=TraceArm(p,torso,side);
             float grip=side>0?p.Grip:0;
             float hit=side<0?p.HitL:p.HitR, touch=side<0?p.ContactL:p.ContactR;
-            V palm=side<0?p.HandL:p.HandR;
-            // Transform the loaded contact, not just the wrist. A lifted
-            // paw gradually returns to character space for the two-arm pose.
-            V pad=V.UnitY*17;
-            V raised=new V(palm.X*DeskScale,palm.Y,palm.Z);
-            palm=V.Lerp(OnDesk(palm+pad)-pad,raised,wave);
-            V shoulder=V.Transform(new V(side*25,77-6*wave,-6),torso);
+            gpu.Limb(new M(a.root.X,a.root.Y,a.root.Z,grip,a.guide.X,a.guide.Y,a.guide.Z,a.handle,
+                           a.wrist.X,a.wrist.Y,a.wrist.Z,touch,a.palm.X,a.palm.Y,a.palm.Z,hit));
+            gpu.Draw(arm,a.hand,14,side);
             float crowded=Mesh.Clamp((68-(p.HandR.X-p.HandL.X))/23);
-            float yaw=Math.Max(-.69f,Math.Min(.69f,(palm.X-shoulder.X)*.0063f-side*.19f));
-            yaw*= (1-wave)*(1-.83f*grip)*(1-.82f*crowded);
-            float pitch=-.144f+.46f*lift-.06f*hit+.035f*p.Breath+
-                        grip*(.294f-.19f*hit-.22f*p.Rolling);
-            float roll=side*(.068f+.13f*lift-.049f*hit+.024f*p.Breath)+grip*(p.Right-p.Left)*.21f;
-            float spread=side*(float)Math.Atan2(Math.Max(70,Math.Abs(palm.X-shoulder.X)),
-                                           shoulder.Y-palm.Y+122*(1-wave));
-            M hm=M.CreateRotationX(pitch+(1.57f-pitch)*wave)*M.CreateRotationY(yaw)*
-                 R(roll+(spread-roll)*wave);
-            // Rotate around the loaded pad so banking toward a button
-            // doesn't slide the contact away from the moving shell.
-            palm+=(pad-V.TransformNormal(pad,hm))*touch;
-            hm*=M.CreateTranslation(palm);
-
-            V wrist=V.Transform(new V(0,0,-20),hm);
-            float folded=Mesh.Clamp(1-(wrist-shoulder).Length()/198);
-            V elbow=V.Lerp(shoulder,wrist,.49f)+.25f*p.FollowThrough(side);
-            elbow.X+=side*(8+12*folded+7*lift)*(1-.87f*wave);
-            elbow.Y+=5+2*folded+3*hit-6*wave;
-            elbow.Z-=(5+7*folded)*(1-wave);
-
-            // When reaching across the body, first come around the flank
-            // and then cross in front. This also frees the feet at rest.
-            V center=V.Transform(new V(0,111,0),torso);
-            float inward=Mesh.Clamp((60-(wrist.X-center.X)*side)/57)*(1-wave);
-            float outside=side*(elbow.X-center.X);
-            elbow.X+=side*Math.Max(0,75-outside)*inward;
-            float advance=Math.Max(0,52-elbow.Z)*inward;
-            elbow.Z+=advance;
-            elbow.Y-=advance*.37f;
-            gpu.Limb(new M(shoulder.X,shoulder.Y,shoulder.Z,grip,elbow.X,elbow.Y,elbow.Z,wave,
-                           wrist.X,wrist.Y,wrist.Z,touch,palm.X,palm.Y,palm.Z,hit));
-            gpu.Draw(arm,hm,14,side);
-
-            // The thumb opens away from the pad on the wave, wraps around
-            // the mouse and folds back when the other paw comes close.
-            float cant=.79f+.62f*wave+.23f*grip-.29f*crowded;
-            M joint=S(.94f,.72f,.87f)*M.CreateRotationY(-side*cant)*R(-side*.18f)*
-                    T(-side*(16.5f+wave*2-crowded*6),8+grip+lift*3,5+grip*3-wave*7);
-            gpu.Draw(thumb,joint*hm,15,side);
+            float cant=.79f+.23f*grip-.29f*crowded;
+            M joint=S(.91f,.70f,.78f)*M.CreateRotationY(-side*cant)*R(-side*.18f)*
+                    T(-side*(16.5f-crowded*6),7+grip+p.Lift(side)*2,4+grip*3);
+            gpu.Draw(thumb,joint*a.hand,15,side);
         }
     }
 }

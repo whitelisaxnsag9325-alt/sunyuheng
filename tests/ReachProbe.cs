@@ -18,26 +18,22 @@ namespace Bwaa {
             Check(!float.IsNaN(p.Lift(1))&&!float.IsNaN(p.Lift(-1)),"lift@"+tick);
             Check(p.ContactR>=0&&p.ContactR<=1&&p.ContactL>=0&&p.ContactL<=1,"contact@"+tick);
         }
-        // Interrupt at every sample of lift, spread and recovery. Confirm
+        // Interrupt the expression throughout its onset and recovery. Confirm
         // each palm and its switch agree 300 ms after the new command.
         public static void Main(){
             int gestures=0;
             for(int n=0;n<2;n++) {
               bool mouse=n!=0;
               var p=Prepare(mouse);
-              int lead=mouse?1:-1;
-              V support=mouse?p.HandL:p.HandR;
+              V l=p.HandL,r=p.HandR;
               p.Surprise();
               for(int t=1;t<=175;t++){
                 p.Tick(1+t/120.0);
                 Validate(p,t);
-                if(t<=5) {
-                    Check(p.Wave(lead)>0&&p.Wave(-lead)==0,"unload"+n+"@"+t);
-                    Check(V.Distance(support,mouse?p.HandL:p.HandR)<.01,"support"+n+"@"+t);
-                }
-                if(t>=30 && t<=35)Check(p.HandL.Y<245&&p.HandR.Y<245,"raised"+n+"@"+t);
-                if(t==65)Check(p.HandR.Y-p.HandL.Y>40,"asymmetric"+n);
-                if(t==175)Check(p.ContactL==1&&p.ContactR==1,"both landed"+n);
+                Check(p.ContactL==1&&p.ContactR==1,"expression releases a hand @"+t);
+                Check(V.Distance(l,p.HandL)<.01 && V.Distance(r,p.HandR)<.01,"expression moves a hand @"+t);
+                if(t==32)Check(p.Joy>.98 && p.Flare>.98,"expression missing");
+                if(t==175)Check(p.Joy==0 && p.Flare==0,"expression did not settle");
               }
               for(int t=1;t<126;t++)for(int k=0;k<3;k++){
                 p=Prepare(mouse);p.Surprise();

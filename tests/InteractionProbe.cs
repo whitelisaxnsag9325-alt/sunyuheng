@@ -190,7 +190,7 @@ namespace Bwaa
             Save("07-return");
             Key('J',false);
             p.Surprise(); yield return 260;
-            Check(p.Busy && p.Joy>.9f && p.HandL.Y<245 && p.HandR.Y<245,"double-click pose lifts both hands");
+            Check(p.Busy && p.Joy>.9f && p.ContactL==1 && p.ContactR==1,"double-click expression keeps both hands on desk");
             Save("08-surprise");
             Key('K',true); yield return 260;
             Check(p.Joy<.05 && At('K',true) && p.Keys[Desk.KeyIndex('K')]>.95,"resume typing interrupts gesture");

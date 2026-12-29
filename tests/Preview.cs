@@ -21,7 +21,7 @@ namespace Bwaa {
                     Console.WriteLine(scene.Info);
                     var p=new Pose();
                     // For repeating previews, start in the part of the idle
-                    // cycle that most closely matches the return from the wave.
+                    // cycle that most closely matches the end of the expression.
                     // Keep stills at t=0 for comparisons with older builds.
                     int start=fps>0 ? 1400 : 0;
                     for(int j=Math.Max(0,start-120);j<=start;j++)p.Tick(j/120.0);

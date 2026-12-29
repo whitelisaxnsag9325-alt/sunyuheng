@@ -69,12 +69,20 @@ namespace Bwaa
             float cap=(float)Math.Sqrt(676*x*x+3364*y*y+324*z*z);
             return m.M42-45*y-cap-5*Math.Abs(x)-22*Math.Abs(z);
         }
+        internal static M Torso(Pose p){
+            Acting acting=p.Expression;
+            float reach=acting.Reach,beat=acting.Strike;
+            float roll=.107f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
+            return T(0,-136,0)*S(1.2f+.012f*p.Breath,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat,1.205f)*
+                    M.CreateRotationY(.13f*reach+.24f*p.Lean)*R(roll)*
+                    T(10*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward);
+        }
         internal void Render(IntPtr dst,int size,Pose p,bool props=true,float orbit=0,bool deskView=false){
             gpu.Begin(size,size,2);
             Acting acting=p.Expression;
             float reach=acting.Reach;
             float beat=acting.Strike;
-            float cx=22*p.Lean+reach*14+acting.Push*8+acting.Shift*3;
+            float cx=22*p.Lean+reach*14+acting.Push*14+acting.Shift*3;
             float cy=214.5f-3.25f*p.Breath-14*p.Bang+reach*2+4*beat;
             float turn=p.Lean*(1.33f-.51f*acting.Typing)+.036f*Sin(p.Time*1.5f);
             // Pivot below the jaw. Filtering the movement of this pivot separately
@@ -82,7 +90,7 @@ namespace Bwaa
             M rest=S(1.2f,1.2f,1.255f);
             M rotate=M.CreateRotationY(turn)*M.CreateRotationX(.075f-acting.Pitch-.058f*acting.Typing)*
                      R((p.Sway+acting.Tilt)*(1-.39f*acting.Typing)+.035f*reach);
-            M face=rest*T(0,-45,0)*rotate*T(cx,cy+45,-24.5f);
+            M face=rest*T(0,-45,0)*rotate*T(cx,cy+45,-24.5f+9*acting.Forward);
             earLeft=acting.EarL;earRight=acting.EarR;
             float edge=Math.Min(EarTop(EarBase(-1)*face),EarTop(EarBase(1)*face));
             float gap=7-edge;
@@ -91,10 +99,7 @@ namespace Bwaa
             // Planted lower legs and a breathing chest share a bind pose.
             // Weights fade out across the hips; the feet never slide on turns.
             M pelvis=T(0,-136,0)*S(1.225f,1.14f,1.205f)*T(0,351,-9);
-            float roll=.107f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
-            M torso=T(0,-136,0)*S(1.2f+.012f*p.Breath,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat,1.205f)*
-                    M.CreateRotationY(.13f*reach+.24f*p.Lean)*R(roll)*
-                    T(5*reach+acting.Push*4,351-3*p.Bang,-9);
+            M torso=Torso(p);
             float glance=acting.Typing*.68f;
             float keys=(p.HandL.X+p.HandR.X+3)/205;
             float c=Cos(orbit),s=Sin(orbit);
@@ -102,7 +107,7 @@ namespace Bwaa
             // projected at one unit per pixel in a 512 px comparison frame.
             float zoom=deskView?1:props?1.08f:1.12f;
             gpu.State(new M(p.LookX*(1-glance)+keys*glance,p.LookY*(1-glance)+.66f*glance,p.Blink,p.Joy, p.Bang,p.Flare,p.Breath,p.Time,
-                c,s,deskView?.09f:props?.126f:0,zoom,p.Wave(-1),p.Wave(1),KeyPlane,DeskScale));
+                c,s,deskView?.09f:props?.126f:0,zoom,0,0,KeyPlane,DeskScale));
             M mood=acting.Values;
             // Centre the live window between the character and the desk.
             // The comparison sheet is registered to the cushion instead.

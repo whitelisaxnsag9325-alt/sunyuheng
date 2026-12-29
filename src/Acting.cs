@@ -8,7 +8,7 @@ namespace Bwaa
     internal sealed class Acting
     {
         float lastX, focus, gasp, smile, attention, curl, lag, left, right, breath;
-        internal float Jaw, Squint, Tilt, Reach, Push, EarL, EarR, Typing, Strike, Shift, Pitch;
+        internal float Jaw, Squint, Tilt, Reach, Forward, Push, EarL, EarR, Typing, Strike, Shift, Pitch;
         float previousHit, recoil, loading;
         internal M Values;
         static float F(float a,float b,float rate,float dt){return a+(b-a)*(1-(float)Math.Exp(-rate*dt));}
@@ -40,6 +40,9 @@ namespace Bwaa
             lag=F(lag,p.Lean,4.9f,dt);
             breath=F(breath,p.Breath,6,dt);
             Reach=F(Reach,p.Grip*(1-p.Joy),17,dt);
+            // Lean the chest slightly towards the near edge of the desk.
+            // This absorbs part of a long reach without shifting the seated feet.
+            Forward=F(Forward,Sat((Math.Max(p.HandL.Z,p.HandR.Z)-108)/54),24,dt);
             Push=F(Push,Math.Max(0,p.HandR.X-83)*.0044f-Math.Max(0,-p.HandL.X-89)*.006f,13,dt);
             left=F(left,p.Ear+(p.Lean-lag)*.59f-.167f*p.Joy-.22f*Strike,13,dt);
             right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);

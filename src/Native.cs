@@ -155,7 +155,10 @@ namespace Bwaa
         internal FrameClock(IntPtr w,int rate)
         {
             hwnd=w; fps=rate;
-            thread=new Thread(Run){Name="Bwaa frame clock",IsBackground=true};
+            // Only the short timer wake-up and message post get a scheduling
+            // boost. Leave the renderer and the process at normal priority.
+            thread=new Thread(Run){Name="Bwaa frame clock",IsBackground=true,
+                                   Priority=ThreadPriority.AboveNormal};
             thread.Start();
         }
         internal void Set(int rate){if(rate!=fps){fps=rate;changed.Set();}}

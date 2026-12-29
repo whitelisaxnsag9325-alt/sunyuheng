@@ -22,10 +22,10 @@ namespace Bwaa
         readonly int[] target = new int[2];
         readonly double[] strike = { -10, -10 };
         readonly Flight left = new Flight(), right = new Flight();
-        const int MouseSeat = -1, Raised = -2;
-        internal const float Split = -44.5f;
+        const int MouseSeat = -1;
+        internal const float Split = -20f;
         static readonly V Pad = new V(0,17,0);
-        double rolled = -10;
+        double rolled = -10, mousePress = -10;
         internal V MousePos, HandL, HandR;
         internal float ContactL=1, ContactR=1, HitL, HitR, Rolling;
         internal float Left, Right, Middle, Scroll, Breath, Bang, Joy, Flare, Blink, LidBias, Lean, Nod, Sway, Grip, Ear, LookX, LookY, Time;
@@ -34,7 +34,7 @@ namespace Bwaa
         int buttons, step;
         float x,y, sx,sy, speed, wheel, energy, flick, shock;
         double now, lastMove=-10, surprised=-10, activeTo, origin, settle=-10;
-        bool demo, leadRight, firstAim=true;
+        bool demo, firstAim=true;
         static float Sin(double a) {return (float)Math.Sin(a);}
         static float Sat(double a){return (float)Math.Max(0,Math.Min(1,a));}
         static float Mix(float a,float b,float f){return a+(b-a)*f;}
@@ -66,6 +66,7 @@ namespace Bwaa
         internal void Mouse(int state,int delta) {
             if (demo) return;
             for(int j=0;j<3;j++) if(((state&~buttons)&(1<<j))!=0) {
+                mousePress=now;
                 click[j]=MouseArrival();
                 tap[j]=click[j]+.093;shock=.65f;
             }
@@ -85,7 +86,9 @@ namespace Bwaa
             count[k]++;
             ResumeWork();
             V at=Desk.KeyPos(k);
-            int hand=at.X < Split || buttons!=0 ? 0 : 1;
+            // Match the hands to the body centre. Never redirect a far-right
+            // key to the left arm just because the mouse button is held.
+            int hand=at.X < Split ? 0 : 1;
             target[hand]=k;
             strike[hand]=now;
             impact[k]=now+KeyTime(hand,at-Pad);
@@ -97,7 +100,7 @@ namespace Bwaa
         internal void ResetInput(){
             Array.Clear(held,0,held.Length);Array.Clear(count,0,count.Length);
             Array.Clear(until,0,until.Length);Array.Clear(tap,0,3);
-            buttons=0;demo=false;firstAim=true;lastMove=rolled=-10;surprised=-10;
+            buttons=0;demo=false;firstAim=true;lastMove=rolled=mousePress=-10;surprised=-10;
             strike[0]=strike[1]=-10;energy=0;activeTo=now+.6;
             target[0]=rest[0];target[1]=rest[1];
         }
@@ -106,7 +109,6 @@ namespace Bwaa
         }
         internal void Surprise(){
             if (now-surprised<.98)return;
-            leadRight=Grip>.12f;
             surprised=now;settle=-10;activeTo=now+1.55;
         }
         internal void Demo(){ResetInput();origin=now;demo=true;step=0;}
@@ -130,8 +132,7 @@ namespace Bwaa
                 if(b!=buttons)Mouse(b,0);
                 if(t>1.65 && step<15){Mouse(0,360);step=15;}
             }
-            // Once both palms have left the desk, the demo can land on
-            // the home keys directly instead of making a last detour to the mouse.
+            // Finish with an expression while the mouse hand comes home.
             if(a>=5.59 && step<16){x=y=0;Surprise();lastMove=-10;step=16;}
             demo=true;
         }
@@ -151,7 +152,6 @@ namespace Bwaa
         double KeyTime(int side,V to) {
             V hand=side==0 ? HandL : HandR;
             float d=V.Distance(hand,to);
-            if((side==0?left:right).key==Raised) return .129+.00016*d;
             if(side==1 && Grip>.12f)return .083+.00043*d;
             // Pace reaches by visible distance. A row change covers less
             // screen space than a sideways move of the same model length.
@@ -163,8 +163,7 @@ namespace Bwaa
             return now+MouseTime();
         }
         double MouseTime() {
-            double span=.091+.00044*V.Distance(HandR,MousePos-Pad);
-            return right.key==Raised?Math.Max(.129,span):span;
+            return .091+.00044*V.Distance(HandR,MousePos-Pad);
         }
 
         // A finite wrist arc starts at the last rendered pose, carrying the
@@ -175,24 +174,24 @@ namespace Bwaa
             internal V velocity, follow;
             V origin, tangent;
             double start=-10, duration=.01, beat=-10;
-            float offset, rise, bend, fromGrip, fromContact, fromHit, fromWave, fromLift;
+            float offset, rise, bend, fromGrip, fromContact, fromHit, fromLift;
             internal int key;
             internal double End {get{return start+duration;}}
-            internal float contact=1, grip, hit, wave, lift;
+            internal float contact=1, grip, hit, lift;
             internal V Sample(int goal, double stamp, float bias, V current, V dest,
                               float pressure, double time, double previous, double span, int side) {
                 if(goal!=key || stamp!=beat || Math.Abs(bias-offset)>.01f) {
-                    bool large=goal==Raised || key==Raised;
                     bool carry=goal==MouseSeat || key==MouseSeat;
                     float d=V.Distance(current,dest);
                     bool yielding=goal==key && stamp==beat;
                     if(yielding)span=.049+.00024*d;
                     origin=current; tangent=velocity;
-                    fromGrip=grip;fromContact=contact;fromHit=hit;fromWave=wave;fromLift=lift;
-                    // Raise before crossing a rim; on the return from a
-                    // celebration make a small outward sweep instead.
-                    rise=large?12 : carry?26+.055f*d : yielding?5:Math.Min(28,11+.108f*d);
-                    bend=side*(large?19:carry?7:yielding?0:Math.Min(8,d*.088f));
+                    fromGrip=grip;fromContact=contact;fromHit=hit;fromLift=lift;
+                    // A short lift clears the keys. Keep a rapid series of
+                    // interrupted strokes from adding more height each time.
+                    float clearance=carry?24+.033f*d : yielding?4:Math.Min(19,8+.076f*d);
+                    rise=Math.Max(0,clearance-Math.Max(0,dest.Y-current.Y)*.58f);
+                    bend=side*(carry?4:yielding?0:Math.Min(4,d*.048f));
                     key=goal;beat=stamp;offset=bias;
                     start=previous;duration=Math.Max(.035,span);
                 }
@@ -200,18 +199,16 @@ namespace Bwaa
                 float q=Smooth(t),h=16*t*t*(1-t)*(1-t);
                 float carryV=(float)((time-start)*Math.Exp(-(time-start)/.015))*(1-t)*(1-t);
                 V p=V.Lerp(origin,dest,q)+tangent*carryV;
-                p+=new V(bend,-rise,goal==Raised?-6:rise*.24f)*h;
+                p+=new V(bend,-rise,rise*.12f)*h;
                 grip=Mix(fromGrip,goal==MouseSeat?1:0,q);
-                wave=Mix(fromWave,goal==Raised?1:0,q);
-                lift=fromLift*(1-q)+h*(1-t)*1.66f*(1-wave);
-                float depart=1-Smooth(t/.27),land=goal==Raised?0:Smooth((t-.77)/.23);
+                lift=Sat(fromLift*(1-q)+h*(1-t)*1.5f);
+                float depart=1-Smooth(t/.27),land=Smooth((t-.77)/.23);
                 contact=fromContact*depart+land;
                 hit=fromHit*depart+pressure*land;
                 return p;
             }
         }
 
-        internal float Wave(int side){return side<0?left.wave:right.wave;}
         internal float Lift(int side){return side<0?left.lift:right.lift;}
         internal V FollowThrough(int side){return side<0?left.follow:right.follow;}
 
@@ -224,17 +221,7 @@ namespace Bwaa
             V dest;
             double span,stamp=-10;
             float pressure=0;
-            if(key==Raised) {
-                double a=now-surprised;
-                // The first beat lifts both palms, then they open to
-                // different heights before returning to the desk in turn.
-                float open=Smooth((a-.29)/.24);
-                // The palms open beside the headphones at chest depth.
-                float y=side==0 ? 225-34*Bang+7*open : 239-37*Bang+82*open;
-                float z=11+4*Sin(a*9+side)-(side==0?15*open:0);
-                dest=new V(side==0?-179-10*Sin(14*a):149+15*Sin(12*a),y,z);
-                span=side==0?.209:.198;stamp=surprised;
-            } else if(key==MouseSeat) {
+            if(key==MouseSeat) {
                 dest=Desk.MouseContact(this)-Pad;
                 pressure=Math.Max(Left,Math.Max(Right,Middle));
                 span=MouseTime();
@@ -245,8 +232,6 @@ namespace Bwaa
                 span=stamp>previous-.002 ? impact[key]-previous : .132;
                 if(path.key==MouseSeat && stamp<previous-.002)span=.179;
             }
-            if(path.key==Raised && key!=Raised)
-                span=settle>=surprised?Math.Max(span,.129):key==MouseSeat?.225:.309;
             V result=path.Sample(key,stamp,bias,hand,dest,pressure,now,previous,span,2*side-1);
             if(key>=0 && rebound[key]>0 && now<rebound[key]+.084 && pressure==0) {
                 float t=Sat((now-rebound[key])/.084);
@@ -258,19 +243,16 @@ namespace Bwaa
             return result;
         }
         void Hands(double previous,float dt) {
-            // Unload the hand already reaching for the mouse first.
-            // The supporting hand keeps its real contact for another beat.
-            double age=now-surprised;
-            bool raised=settle<surprised;
-            bool raiseL=raised && age>=(leadRight?.045:0) && age<.782;
-            bool raiseR=raised && age>=(leadRight?0:.045) && age<.725;
-            bool grip=buttons!=0 || (lastMove>strike[1] && now-lastMove<2.8
-                                    && (now-strike[1]>.11 || now<tap[0] || now<tap[1] || now<tap[2]));
-            int l=raiseL ? Raised : KeyboardGoal(0);
-            int r=raiseR ? Raised : grip ? MouseSeat : KeyboardGoal(1);
-            if(l>=0 && r>=0 && Desk.KeyPos(l).X>=Split) l=rest[0];
+            // Double-click animates the face and ears only. A right-hand
+            // keystroke briefly takes priority over an existing mouse hold.
+            bool keyStroke=mousePress<=strike[1] && now<strike[1]+.22 && now<impact[target[1]]+.18;
+            bool grip=buttons!=0 ? !keyStroke :
+                       lastMove>strike[1] && now-lastMove<2.8 &&
+                       (now-strike[1]>.11 || now<tap[0] || now<tap[1] || now<tap[2]);
+            int l=KeyboardGoal(0);
+            int r=grip ? MouseSeat : KeyboardGoal(1);
             float dxL=0,dxR=0;
-            if(l>=0 && r>=0) {
+            if(r>=0) {
                 // Adjacent simultaneous switches are covered by the inward
                 // edges of the pads. For alternating strokes the resting
                 // hand yields so the striker can land on the switch centre.
@@ -334,8 +316,8 @@ namespace Bwaa
             MousePos=new V(148+(sx<0?15:22)*sx,350,120+20*sy);
             Lean=Follow(Lean,sx*.208f+energy*.043f*Sin(now*16),8.5f,dt);
             Nod=sy*.131f+energy*.113f+.107f*shock-.1f*Bang;
-            Sway=.034f*Sin(now*1.94)+.062f*sx+Joy*.112f*Sin(a*10.6);
-            Ear=Sin(now*2.7)*.041f+.095f*speed+.075f*flick+.07f*shock+.18f*Joy*Sin(a*17);
+            Sway=.034f*Sin(now*1.94)+.062f*sx+Joy*.043f*Sin(a*10.6);
+            Ear=Sin(now*2.7)*.041f+.095f*speed+.075f*flick+.07f*shock+.085f*Joy*Sin(a*17);
             Hands(previous,dt);
             Expression.Sample(this,dt,now);
         }

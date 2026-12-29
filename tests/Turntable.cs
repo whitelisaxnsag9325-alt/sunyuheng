@@ -7,7 +7,7 @@ using System.Globalization;
 using M=System.Numerics.Matrix4x4;
 
 namespace Bwaa {
-    // Orbit two frozen poses. Keep the arms-up pass unobstructed for inspecting
+    // Orbit two frozen poses. Hide the desk during the expression for inspecting
     // the soles and the back of the jaw, then check the whole desk at rest.
     internal static class Turntable {
         static unsafe byte[] Pixels(Surface b){

@@ -20,8 +20,8 @@ vec3 curve(vec3 a,vec3 b,vec3 c,vec3 d,float t) {
 // horizontal contact patch, with a rounder dorsal surface and a padded tip.
 vec3 armPoint(vec2 f) {
     float t=clamp(f.y,0.,1.), a=f.x*TAU;
-    float side=uArg, grip=uLimb[0].w, wave=uLimb[1].w;
-    vec3 root=uLimb[0].xyz, elbow=uLimb[1].xyz, wrist=uLimb[2].xyz;
+    float grip=uLimb[0].w;
+    vec3 root=uLimb[0].xyz, guide=uLimb[1].xyz, wrist=uLimb[2].xyz;
     vec3 palm=uLimb[3].xyz;
     float strike=uLimb[3].w;
     vec3 across=uModel[0].xyz, down=uModel[1].xyz, front=uModel[2].xyz;
@@ -29,32 +29,23 @@ vec3 armPoint(vec2 f) {
     float width,height;
     if(t<.69) {
         float s=t/.69;
-        vec3 upper=elbow-root, fore=wrist-elbow;
-        vec3 tangent=normalize(normalize(upper)+normalize(fore));
-        float span=min(length(upper),length(fore));
-        vec3 c1=mix(root+upper*.19+vec3(side*17.,-3.,2.),root+upper*.4,wave);
-        vec3 c2=elbow-tangent*(span*.33);
-        vec3 c3=elbow+tangent*(span*.33);
-        vec3 c4=wrist-front*min(20.,length(fore)*.31);
-        float h=s<.5?s*2.:s*2.-1.;
-        vec3 A=s<.5?root:elbow;
-        vec3 B=s<.5?c1:c3;
-        vec3 D=s<.5?elbow:wrist;
-        vec3 E=s<.5?c2:c4;
-        cen=curve(A,B,E,D,h);
-        vec3 dir=normalize((1.-h)*(1.-h)*(B-A)+2.*h*(1.-h)*(E-B)+h*h*(D-E));
+        // One cubic with a bounded bow. Its final tangent is the same
+        // axis as the paw, including while the contact rolls onto a key.
+        vec3 endGuide=wrist-front*uLimb[1].w;
+        cen=curve(root,guide,endGuide,wrist,s);
+        vec3 dir=normalize((1.-s)*(1.-s)*(guide-root)+2.*s*(1.-s)*(endGuide-guide)+s*s*(wrist-endGuide));
         // Parallel transport from the palm keeps the wrist cross-section
         // continuous when the forearm turns upright.
         axisX=normalize(across-dot(across,dir)*(front+dir)/max(.001,1.+dot(front,dir)));
         axisY=normalize(cross(dir,axisX));
-        width=15.4+3.8*(1.-smoothstep(.0,.41,s))+.53*exp(-pow(abs((s-.49)/.14),2.))
+        width=15.4+4.6*(1.-smoothstep(.03,.57,s))+.88*exp(-pow(abs((s-.49)/.16),2.))
               +.1*smoothstep(.55,.96,s);
         height=mix(width,12.2,smoothstep(.72,1.,s));
     } else {
         float s=(t-.69)/.31;
         float bend=min(1.,s*2.);
         float phi=max(0.,s-.5)*PI;
-        cen=mix(wrist,palm,bend)+front*((20.5+grip*2.)*sin(phi));
+        cen=mix(wrist,palm,bend)+front*((16.5+grip*2.)*sin(phi));
         axisX=across;
         axisY=down;
         float c=cos(phi);
@@ -169,12 +160,11 @@ void main(){
     // Match the shoulder roll to the same thorax on each side of the joint.
     if((m==14 && uv.y<.34) || (m==6 && Q.y>46. && Q.y<128.)){
         vec3 q=(inverse(uTorso)*vec4(P,1.)).xyz;
-        float side=sign(q.x),wave=side<0.?uState[3].x:uState[3].y;
-        vec3 d=vec3(abs(q.x)-43.,q.y-77.+6.*wave,q.z+6.);
+        vec3 d=vec3(abs(q.x)-43.,q.y-75.,q.z-5.);
         float w=1.-smoothstep(18.,38.,length(d*vec3(1.,1.06,.86)));
         if(m==6)w*=smoothstep(46.,62.,Q.y);
         if(m==14)w*=1.-smoothstep(.18,.34,uv.y);
-        vec3 outward=vec3(q.x*.48,(q.y-82.)*.60,(q.z+6.)*.92);
+        vec3 outward=vec3(q.x*.48,(q.y-80.)*.60,(q.z-5.)*.92);
         vec3 shoulder=normalize(outward+vec3(0.,-6.,9.));
         N=normalize(mix(N,normalize(mat3(uTorso)*shoulder),w));
         joinShade=vec2(w,.964-.048*smoothstep(85.,108.,q.y));

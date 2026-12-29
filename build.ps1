@@ -15,7 +15,7 @@ try {
         if ($LASTEXITCODE) { throw 'Input tests failed.' }
     }
     if ($Measure) {
-        foreach ($probe in @('Trajectory','ReachProbe','Range')) {
+        foreach ($probe in @('Trajectory','ReachProbe','ArmProbe','Range')) {
             $file = "bin\$probe.exe"
             & $compiler @options /target:exe "/main:Bwaa.$probe" "/out:$file" src\*.cs "tests\$probe.cs"
             if ($LASTEXITCODE) { throw "Could not compile $probe" }
