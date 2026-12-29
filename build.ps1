@@ -16,7 +16,7 @@ try {
             $options += "/resource:assets\$group\$file,$group.$file"
         }
     }
-    New-Item -Type Directory -Force -Path bin | Out-Null
+    $options += & (Join-Path $PSScriptRoot 'scripts\Resolve-UpdateSdk.ps1')
     if ($Test) {
         & $compiler @options /target:exe /main:Bwaa.InputTests /out:bin\InputTests.exe src\*.cs tests\InputTests.cs
         if ($LASTEXITCODE) { throw 'Test build failed.' }

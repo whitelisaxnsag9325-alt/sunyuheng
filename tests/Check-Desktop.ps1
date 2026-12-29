@@ -12,6 +12,7 @@ $exe = Join-Path $bin.FullName 'InteractionProbe.exe'
 $options = @('/nologo', '/target:exe', '/unsafe', '/optimize+', '/codepage:65001', '/platform:x64',
     '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Numerics.dll', '/r:System.Numerics.Vectors.dll',
     '/main:Bwaa.InteractionProbe', "/out:$exe", "/resource:$src\bwaa.vert,bwaa.vert", "/resource:$src\bwaa.frag,bwaa.frag")
+$options += & (Join-Path $repoRoot 'scripts\Resolve-UpdateSdk.ps1') -Bin $bin.FullName
 $sources = (Get-ChildItem -LiteralPath $src -Filter '*.cs' -File).FullName
 & $compiler @options @sources (Join-Path $PSScriptRoot 'InteractionProbe.cs')
 if ($LASTEXITCODE) { throw 'Probe compilation failed.' }

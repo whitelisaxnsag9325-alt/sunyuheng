@@ -18,14 +18,19 @@ namespace Bwaa
                                                     @"Local\Bwaa.DesktopPet.Restore", out first))
             {
                 if (!first) { signal.Set(); return; }
-                using (var pet = new PetWindow())
+                using (var updates = PetUpdates.Open())
                 {
-                    IntPtr window = pet.Handle;
-                    var wake = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
-                        Native.PostMessageW(window, PetWindow.RestoreMessage, IntPtr.Zero, IntPtr.Zero);
-                    }, null, Timeout.Infinite, false);
-                    try { Application.Run(pet); }
-                    finally { wake.Unregister(null); }
+                    if (updates != null && updates.ApplyPending()) return;
+                    using (var pet = new PetWindow())
+                    {
+                        pet.Updates = updates;
+                        IntPtr window = pet.Handle;
+                        var wake = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
+                            Native.PostMessageW(window, PetWindow.RestoreMessage, IntPtr.Zero, IntPtr.Zero);
+                        }, null, Timeout.Infinite, false);
+                        try { Application.Run(pet); }
+                        finally { wake.Unregister(null); }
+                    }
                 }
             }
         }
@@ -143,6 +148,7 @@ namespace Bwaa
 
     internal sealed class PetWindow : Form
     {
+        internal PetUpdates Updates;
         const int Layered = 0x80000, NoActivate = 0x08000000, ToolWindow = 0x80, Transparent = 0x20;
         internal const int RestoreMessage = 0x8027;
         internal const int TargetRate = 120;
@@ -217,6 +223,7 @@ namespace Bwaa
             base.OnShown(e);
             clock = new FrameClock(Handle, TargetRate);
             SyncInput();
+            if (Updates!=null) Updates.Start();
         }
 
         void SyncInput()
@@ -342,6 +349,7 @@ namespace Bwaa
             menu.Items.Add("回到右下角", null, delegate { RestorePet(); Home(); });
             var hide = menu.Items.Add("隐藏桌宠", null, delegate { if (Visible) HidePet(); else RestorePet(); });
             menu.Items.Add(new ToolStripSeparator());
+            if (Updates!=null) menu.Items.Add(Updates.CreateMenu());
             menu.Items.Add("退出", null, delegate { Close(); });
             menu.Opening += delegate {
                 FinishPress(false);

@@ -12,6 +12,7 @@ $exe = Join-Path $bin.FullName 'FrameProbe.exe'
 $options = @('/nologo', '/target:exe', '/unsafe', '/optimize+', '/codepage:65001', '/platform:x64',
     '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Numerics.dll', '/r:System.Numerics.Vectors.dll',
     '/main:Bwaa.FrameProbe', "/out:$exe", "/resource:$src\bwaa.vert,bwaa.vert", "/resource:$src\bwaa.frag,bwaa.frag")
+$options += & (Join-Path $repoRoot 'scripts\Resolve-UpdateSdk.ps1') -Bin $bin.FullName
 $sources = (Get-ChildItem -LiteralPath $src -Filter '*.cs' -File).FullName
 & $compiler @options @sources (Join-Path $PSScriptRoot 'FrameProbe.cs')
 if ($LASTEXITCODE) { throw 'Frame probe compilation failed.' }
