@@ -64,7 +64,7 @@ internal class Trajectory {
         for(int j=0;j<rate*5;j++){
             if(cursor<vk.Length && now>=cursor*.129){
                 int code=vk[cursor++];int k=Desk.KeyIndex(code);
-                vkBySide[Desk.KeyPos(k).X<-64.5f?0:1]=k;
+                vkBySide[Desk.KeyPos(k).X<Pose.Split?0:1]=k;
                 p.Key(code,true);p.Key(code,false);
             }
             Tick();

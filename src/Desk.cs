@@ -10,9 +10,9 @@ namespace Bwaa
     {
         internal const int Count = 65;
         internal const float Travel = 4.2f;
-        const float Pitch = 260f / 15, Step = 21.6f, Cx = -51.5f, Cz = 119;
-        const int Ivory = 0xFFF6E6, Blush = 0xFFD8CB, Rose = 0xF3AA9F, Mint = 0xB1E5D5;
-        const float MatTop = 380.35f;
+        const float Pitch = 260f / 15, Step = 21.6f, Cx = -31.5f, Cz = 119;
+        const int Ivory = 0xFFF6E6, Butter = 0xFFE7AF, Rose = 0xFFC2BC, Mint = 0xBAEFDB, Lilac = 0xDCCAE9;
+        const float MatTop = 380.35f, SeatTop = 405.35f;
         static readonly V[] pos = new V[Count];
         static readonly float[] width = new float[Count];
         static readonly int[] codes = {
@@ -78,7 +78,7 @@ namespace Bwaa
 
         readonly Gpu gpu;
         readonly int board, shadow, spill, mouse, left, right, roller, indicator, rimLight;
-        readonly int caps, mat;
+        readonly int caps, mat, seat, ribbon, mouseEar;
 
         // Loft a rounded rectangle through several profiles. Rounded edges
         // and the change from a bevel to a recessed well are real geometry.
@@ -113,61 +113,124 @@ namespace Bwaa
         static Mesh Mat()
         {
             var m = new Mesh();
-            // The underside and rolled piping remain visible from shallow angles.
-            // Leave a narrow cream welt between the mint edge and the pink inlay.
-            int a = Rim(m,-1,385,469,310,17,-1,0x638D88,12);
-            Close(m,a,385,0x638D88,true);
-            a = Rim(m,a,384.1f,474,315,19.5f,-.52f,0x83B6AB,12);
-            a = Rim(m,a,382.4f,476,317,20.5f,0,0x94C9BC,12);
-            a = Rim(m,a,380.7f,474,315,19.5f,.75f,0xAFDCD0,12);
-            a = Rim(m,a,380.1f,471,312,18,1,0xC6E8DC,12);
-            a = Rim(m,a,380.2f,462,303,13.5f,1,0xB5DBD0,12);
-            a = Rim(m,a,MatTop,460,301,12.5f,1,0xFFF3DD,12);
-            a = Rim(m,a,MatTop,456,297,10.5f,1,0xFFF3DD,12);
-            a = Rim(m,a,MatTop,454,295,9.5f,1,0xF6D8CD,12);
-            Close(m,a,MatTop,0xF5C5C1);
-            // Small tonal paw prints on the fabric, clear of the mouse travel.
-            for (int x=-1; x<=1; x+=2) for (int z=-1; z<=1; z+=2)
+            // A thin floating lilac slab, with a rolled highlight on the edge.
+            int a = Rim(m,-1,391.85f,394,159,12,-1,0xBCA7C5,10);
+            Close(m,a,391.85f,0xBCA7C5,true);
+            a = Rim(m,a,391.15f,398,163,14,-.70f,0xCBB4D8,10);
+            a = Rim(m,a,388.85f,400,165,15,0,0xD4BFDF,10);
+            a = Rim(m,a,383.35f,400,165,15,0,0xD4BFDF,10);
+            a = Rim(m,a,381.15f,398,163,14,.69f,0xEDDEF6,10);
+            a = Rim(m,a,MatTop,394,159,12,1,0xE9DDF5,10);
+            Close(m,a,MatTop,0xDCCEEA);
+            return m;
+        }
+
+        // Radial sections for the seat, in world units. Scallops and the cream
+        // border share the same vertices so the print stays flush at grazing angles.
+        static int Ring(Mesh m,int prev,float radius,float y,float up,int rgb,float petals=0)
+        {
+            const int slices = 192;
+            int start = m.verts.Count;
+            float side = (float)Math.Sqrt(1-up*up);
+            for (int i=0; i<slices; i++)
             {
-                var print = new Mesh();
-                print.Ball(new V(0,0,4),new V(9,.12f,7),Ivory,18,6);
-                for (int toe=-1; toe<=1; toe++)
-                    print.Ball(new V(8*toe,0,3*toe*toe-8),new V(3.4f,.12f,4.5f),Ivory,12,6);
-                m.Add(print,M.CreateRotationY(x*z*.44f)*M.CreateTranslation(x*208,MatTop-.03f,z*126));
+                float a = i*2*Mesh.Pi/slices;
+                V d = new V(Mesh.Cos(a),0,Mesh.Sin(a));
+                float r = radius + petals*(float)Math.Sqrt(.5f+.5f*Mesh.Cos(16*a));
+                m.Vertex(r*d+V.UnitY*(SeatTop+y),side*d-up*V.UnitY,rgb);
+                if (prev>=0){
+                    int j = (i+1)%slices;
+                    m.Quad(prev+i,prev+j,start+j,start+i);
+                }
+            }
+            return start;
+        }
+
+        static Mesh Seat()
+        {
+            var m = new Mesh();
+            int a = Ring(m,-1,126,5,-1,0x98829E);
+            Close(m,a,SeatTop+5,0x98829E,true);
+            a = Ring(m,a,129,4.45f,-.65f,0xAA94B7);
+            a = Ring(m,a,130,2.7f,0,0xC7B1D8);
+            a = Ring(m,a,129.3f,1.1f,.68f,0xCCB5DD);
+            a = Ring(m,a,126.6f,0,1,0xDCC9E8);
+            a = Ring(m,a,121.5f,0,1,0xC9B0D4);
+            a = Ring(m,a,120.6f,.25f,1,0xAB91B8);
+            a = Ring(m,a,119.6f,0,1,0xCCECE6);
+            a = Ring(m,a,97.4f,0,1,0xC0E7DF,8);
+            a = Ring(m,a,96,0,1,0xFFF1CE,8);
+            a = Ring(m,a,93,0,1,0xFFF1CE,8);
+            a = Ring(m,a,92,0,1,0xF8C6C5,8);
+            a = Ring(m,a,68,0,1,0xF6BDC5,12);
+            a = Ring(m,a,66,0,1,0xFDDED9,12);
+            Close(m,a,SeatTop,0xF9D4D3);
+            // Daisy centres alternate with ivory inlays in the pink petals.
+            var flower = new Mesh();
+            for (int i=0;i<6;i++){
+                var petal = new Mesh();
+                petal.Ball(new V(0,0,5),new V(2.45f,.1f,4.1f),Ivory,10,4);
+                flower.Add(petal,M.CreateRotationY(i*Mesh.Pi/3));
+            }
+            flower.Ball(V.Zero,new V(3,.17f,3),0xFFDB84,12,5);
+            for (int i=0;i<16;i++){
+                M rot = M.CreateRotationY(i*Mesh.Pi/8);
+                if (i%2==0) m.Add(flower,M.CreateTranslation(0,SeatTop-.02f,88)*rot);
+                else m.Ball(V.Transform(new V(0,SeatTop-.02f,88),rot),new V(4,.12f,4),Ivory,14,4);
             }
             return m;
         }
 
-        // Draw the solid surface before the translucent foot and desk shadows.
-        internal void DrawMat() { gpu.Draw(mat,M.CreateTranslation(0,0,58.5f),0,0); }
+        internal void DrawMat()
+        {
+            gpu.Draw(seat,M.CreateScale(131f/130f,1,131f/130f),21,0);
+            gpu.Draw(mat,M.CreateTranslation(0,0,Cz),0,0);
+        }
 
         static Mesh Case()
         {
             var m = new Mesh();
-            int a = Rim(m,-1,MatTop,262,107,9,-1,0x886875,9);
-            Close(m,a,MatTop,0x886875,true);
-            a = Rim(m,a,377.8f,269,114,11,-.54f,0xC48B98,9);
-            a = Rim(m,a,376.6f,272,117,12,0,0xEBA1B8,9);
-            a = Rim(m,a,372.4f,272,117,12,.18f,0xFFCDD1,9);
-            a = Rim(m,a,371.6f,270,115,11,1,0xBA8386,9);
-            a = Rim(m,a,371.2f,270,115,11,-.65f,0xEBAFA5,9);
-            a = Rim(m,a,370,273,118,12,0,0xF6C1B8,9);
-            a = Rim(m,a,363,273,118,12,.1f,0xFFE2D9,9);
-            a = Rim(m,a,360.5f,271.5f,116.5f,11,.73f,0xFFF0E6,9);
-            a = Rim(m,a,359.6f,267,112,9,1,0xFFF6F0,9);
-            a = Rim(m,a,359.6f,261.5f,109.4f,5.4f,1,0xF2D0C7,9);
-            a = Rim(m,a,360.9f,260,108,5,0,0xBD918B,9);
-            a = Rim(m,a,363,260,108,5,1,0x855D60,9);
-            Close(m,a,363,0x593F47);
-            // A diffuser along both faces of the lower shell, below the
-            // per-switch lights. Interpolate the tints in the vertex colours.
-            int[] tints = {0xFFA6D1,0xD1BBFF,0xA9DFFF,0xA2F5D2,0xFFEEA6,0xFFBAA0,0xFFA8B3};
-            for (int s=-1; s<=1; s+=2)
-                m.Grid(tints.Length-1,1,(u,v)=>new V((u-.5f)*248,372.4f+4.2f*v,s*58.65f),
-                    (u,v)=>tints[(int)Math.Round(u*(tints.Length-1))],s<0);
+            int a = Rim(m,-1,MatTop,261,106,8,-1,0x705972,9);
+            Close(m,a,MatTop,0x705972,true);
+            a = Rim(m,a,379.6f,265,110,9,-.45f,0x997D9E,9);
+            a = Rim(m,a,378.4f,266,111,9.5f,0,0x725879,9);
+            a = Rim(m,a,373.1f,266,111,9.5f,0,0x8E7299,9);
+            a = Rim(m,a,372.7f,270,115,11,-.86f,0x6D9D9A,9);
+            a = Rim(m,a,371.5f,273,118,12,-.29f,0x9BDBD0,9);
+            a = Rim(m,a,363,273,118,12,.05f,0xBDEBDE,9);
+            a = Rim(m,a,360.5f,271.5f,116.5f,11,.73f,0xD0F6E7,9);
+            a = Rim(m,a,359.6f,267,112,9,1,0xD9FFF1,9);
+            a = Rim(m,a,359.6f,261.5f,109.4f,5.4f,1,0xB4E0D6,9);
+            a = Rim(m,a,360.9f,260,108,5,0,0x7AA6A1,9);
+            a = Rim(m,a,363,260,108,5,1,0x766D7E,9);
+            Close(m,a,363,0x635569);
             // Three little indicator windows recessed into the front rail.
             for (int i = 0; i < 3; i++)
-                m.Ball(new V(97+10*i,365.6f,59),new V(3.9f,1.95f,.55f),0x9B7775,16,8);
+                m.Ball(new V(97+10*i,365.6f,59),new V(3.35f,1.5f,.55f),0x9CCEBF,16,8);
+            return m;
+        }
+
+        // Recessed diffuser with its own emission. Continue both ends around
+        // the rounded corners instead of cutting off at the side walls.
+        static Mesh Ribbon()
+        {
+            var m = new Mesh();
+            int[] tints = {0xF9B1CC,0xC2A4FF,0x91B7F8,0x89E9DE,0xFFF6BF,0xFFAFB7,0xF4A6CE};
+            for (int s=-1; s<=1; s+=2) {
+                m.Grid(tints.Length-1,1,(u,v)=>new V((u-.5f)*247,373.45f+4.5f*v,s*55.8f),
+                    (u,v)=>tints[(int)Math.Round(u*(tints.Length-1))],s<0);
+                m.Grid(tints.Length-1,1,(u,v)=>new V(s*133.3f,373.45f+4.5f*v,(u-.5f)*92),
+                    (u,v)=>tints[(int)Math.Round((s>0?1-u:u)*(tints.Length-1))],s>0);
+                for (int z=-1; z<=1; z+=2)
+                    m.Grid(10,1,(u,v)=>new V(s*(123.5f+9.8f*Mesh.Sin(u*Mesh.Pi/2)),
+                        373.45f+4.5f*v,z*(46+9.8f*Mesh.Cos(u*Mesh.Pi/2))),
+                        (u,v)=>s<0?tints[0]:tints[tints.Length-1],s*z<0);
+            }
+            for (int i=0;i<m.verts.Count;i++) {
+                var p = m.verts[i];
+                p.c = p.uv.Y<.5f ? p.c*.94f : V.Lerp(p.c,V.One,.22f);
+                m.verts[i] = p;
+            }
             return m;
         }
 
@@ -239,19 +302,20 @@ namespace Bwaa
         static Mesh Keycap(int index)
         {
             int code = codes[index];
-            bool letter = code >= 'A' && code <= 'Z';
-            int top = code == 13 || code == 27 || code == 8 || code == 46 ? Rose :
-                code == 32 || (letter && pos[index].Z == Cz) ? Blush :
-                letter || (code >= '0' && code <= '9') ? Ivory : Mint;
-            int side = top == Ivory ? 0xE8D7BC : top == Mint ? 0x8ABCAD :
-                       top == Blush ? 0xDEACA4 : 0xD98178;
+            int top = code==32 ? Mint :
+                      code==162 || code==91 || code==39 || code==13 || code==8 || code==46 ? Rose :
+                      code==164 || code==9 || code==20 || code==161 ? Butter :
+                      code==27 || code==160 || code==165 || code==163 || code==93 ||
+                      code==37 || code==38 || code==40 || code=='1' ? Lilac : Ivory;
+            int side = top == Ivory ? 0xEEDCC2 : top == Mint ? 0xACDFCC :
+                       top == Lilac ? 0xC6B1D6 : top == Butter ? 0xFFDB98 : 0xF6B2B4;
             var m = new Mesh();
             float w = width[index]-1.6f;
-            int a = Rim(m,-1,13.2f,w,20.6f,3.2f,0,0x906F71);
-            a = Rim(m,a,7.6f,w-.6f,20,3.3f,.09f,side);
-            a = Rim(m,a,2.1f,w-1.7f,17.9f,3.3f,.18f,side);
-            a = Rim(m,a,.5f,w-2.5f,16.3f,3.3f,.74f,top);
-            a = Rim(m,a,-.24f,w-4.5f,14.2f,3,1,top);
+            int a = Rim(m,-1,13.2f,w,20.6f,3.2f,0,0x988596);
+            a = Rim(m,a,8.7f,w-.45f,20.1f,3.3f,.09f,side);
+            a = Rim(m,a,2.4f,w-1.6f,18.2f,3.5f,.18f,side);
+            a = Rim(m,a,.5f,w-2.4f,16.5f,3.5f,.74f,top);
+            a = Rim(m,a,-.28f,w-4.5f,14.2f,3,1,top);
             Close(m,a,0,top);
             if (code == 32)
             {
@@ -265,16 +329,25 @@ namespace Bwaa
                     m.Ball(new V(s*2.1f,-.63f,2.1f),new V(.8f,.35f,1),0x98686B,10,6);
                 }
             }
-            else Stamp(m,code,top == Mint ? 0x517873 : 0x94686A);
+            else Stamp(m,code,top == Lilac ? 0x8F719B : 0xAD8482);
             return m;
         }
 
+        const float Skirt = 23.9f, HalfWidth = 26.4f, HalfLength = 38.5f;
         static V Dome(int side, float a, float b, float inset)
         {
             float t = Mesh.Sin(b), f = Mesh.Cos(b), s = Mesh.Sin(a);
-            float x = (29.5f-inset)*s*f*(1-.07f*t);
+            float x = (HalfWidth-inset)*s*f*(1-.07f*t);
             x += side*.91f*(1-Math.Abs(s))*Math.Min(1,4*f);
-            return new V(x,21.3f-(21.7f-inset)*Mesh.Cos(a)*f*(1-.14f*t),(42-inset)*t);
+            return new V(x,Skirt-(Skirt+.4f-inset)*Mesh.Cos(a)*f*(1-.14f*t),(HalfLength-inset)*t);
+        }
+
+        // Wrap both buttons down the nose while keeping the thumb rests high.
+        // A narrow curled edge joins the top surface to the recessed chassis.
+        static float EdgeAngle(float b)
+        {
+            float t = Mesh.Sin(b), limit = Mesh.Cos(b)*(1-.14f*t);
+            return (float)Math.Acos(Mesh.Clamp((.211f+.235f*(1-t)*(1-t))/limit));
         }
 
         static void Shell(Mesh m, int side, float from, float to, int rgb)
@@ -283,12 +356,13 @@ namespace Bwaa
             {
                 float b = from+(to-from)*v;
                 if (side == 0) return Dome(0,(u-.5f)*Mesh.Pi,b,0);
-                // Cut each moving button at a constant height on the dome.
-                // Even at full hinge travel its tip stays above the base.
-                float limit = Mesh.Cos(b)*(1-.14f*Mesh.Sin(b));
-                float arc = (float)Math.Acos(Mesh.Clamp(.314f/limit));
-                return Dome(side,(side < 0 ? u-1 : u)*arc,b,0);
+                return Dome(side,(side < 0 ? u-1 : u)*EdgeAngle(b),b,0);
             },(u,v) => rgb);
+            if(side!=0) m.Grid(4,28,(u,v)=>{
+                float b = from+(to-from)*v, a = EdgeAngle(b);
+                float roll = u*Mesh.Pi*.5f;
+                return Dome(side,side*(a+.045f*Mesh.Sin(roll)),b,2.1f*(1-Mesh.Cos(roll)));
+            },(u,v)=>u<.5f ? rgb : 0xD7B894,side<0);
         }
 
         static Mesh MouseBase()
@@ -300,18 +374,22 @@ namespace Bwaa
                 float a = u*Mesh.Pi*2, b = v*Mesh.Pi*.5f;
                 float r = (float)Math.Pow(Math.Max(0,Mesh.Cos(b)),.39);
                 float z = r*Mesh.Cos(a);
-                return new V(29.5f*r*Mesh.Sin(a)*(1-.07f*z),21.3f+(MatTop-371.3f)*Mesh.Sin(b),42*z);
-            },(u,v)=>v<.29f ? 0xFFF6ED : v<.51f ? 0xB5DED1 : 0x719F97);
+                return new V(HalfWidth*r*Mesh.Sin(a)*(1-.07f*z),Skirt+(MatTop-350-Skirt)*Mesh.Sin(b),HalfLength*z);
+            },(u,v)=>v<.12f ? 0xD5BFDF : v<.22f ? 0xFFF1CC : v<.52f ? 0xAF8DBB : 0x865D90);
             m.Grid(52,36,(u,v)=>{
                 float a = (u-.5f)*Mesh.Pi, b = -.21f+(Mesh.Pi*.5f+.21f)*v;
                 V p = Dome(0,a,b,0);
-                float cut = Mesh.Clamp((15.4f-p.Y)/7.5f);
+                float cut = Mesh.Clamp((22-p.Y)/9);
                 return Dome(0,a,b,5.5f*cut*cut*(3-2*cut));
-            },(u,v)=>0xFFF6ED);
-            m.Ball(new V(0,16.9f,13),new V(1.52f,14,26),0x926D70,24,12);
-            Shell(m,0,-Mesh.Pi/2,-.21f,0xFFF7EF);
+            },(u,v)=>0xC5A7CE);
+            // A recessed bridge closes the hinge seam in profile without
+            // connecting the moving buttons to the fixed back shell.
+            m.Grid(48,8,(u,v)=>Dome(0,(u-.5f)*Mesh.Pi,-.265f+.24f*v,.9f+5.2f*v*v),
+                (u,v)=>0xC5A7CE);
+            m.Ball(new V(0,16.9f,12),new V(1.52f,13.2f,25),0xA38096,24,12);
+            Shell(m,0,-Mesh.Pi/2,-.21f,0xFFEFD2);
             var socket = new Mesh();
-            socket.Ball(V.Zero,new V(5.8f,1.15f,9.6f),0x876469,24,12);
+            socket.Ball(V.Zero,new V(5.8f,1.15f,9.6f),0x8B6989,24,12);
             m.Add(socket,M.CreateRotationX(-.3f)*M.CreateTranslation(0,2.8f,17));
             return m;
         }
@@ -319,12 +397,37 @@ namespace Bwaa
         static Mesh Wheel()
         {
             var m = new Mesh();
-            m.Ball(V.Zero,new V(4.85f,7,7),0x679E9B,22,18);
+            m.Ball(V.Zero,new V(4.85f,7,7),0x9570A7,22,18);
             for (int i=0; i<18; i++)
             {
                 float a = i*Mesh.Pi/9;
                 V p = new V(0,Mesh.Cos(a)*6.7f,Mesh.Sin(a)*6.7f);
-                m.Ball(p,new V(4.15f,.86f,.86f),i%6 == 0 ? Ivory : Mint,12,6);
+                m.Ball(p,new V(4.15f,.86f,.86f),i%6 == 0 ? 0xEBD6F0 : 0xC8A5D0,12,6);
+            }
+            return m;
+        }
+
+        // The two little ears are hinged at the rear of the mouse. Loft the
+        // white lip into a shallow blush cup instead of painting a flat oval.
+        static Mesh MouseEar()
+        {
+            var m = new Mesh();
+            float[] radius = {0,.62f,.89f,1,.98f,.86f,.72f,.68f,.5f,0};
+            float[] z = {-3.4f,-2.7f,-1.75f,0,1.1f,2.2f,2.28f,1.88f,1.15f,.8f};
+            int[] rgb = {0xFFF8EF,0xFFF8EF,0xFFF8EF,0xFFF8EF,0xFFFCF6,0xFFFCF6,
+                         0xFFF4E8,0xEFA6A7,0xF7B8B4,0xFFCFBF};
+            const int n = 36;
+            for (int j=0;j<radius.Length;j++) {
+                int before = Math.Max(0,j-1), after = Math.Min(radius.Length-1,j+1);
+                float dr = radius[after]-radius[before], dz = z[after]-z[before];
+                for (int i=0;i<=n;i++) {
+                    float a = i*Mesh.Pi*2/n, x = Mesh.Cos(a), y = Mesh.Sin(a);
+                    float h = y*radius[j];
+                    V p = new V(6.5f*x*radius[j]*(1-.22f*h),15*(h-1),z[j]);
+                    V normal = V.Normalize(new V(x*dz/6.5f,y*dz/15,-dr));
+                    int k = m.Vertex(p,normal,rgb[j]);
+                    if (i*j!=0) m.Quad(k-n-2,k-n-1,k,k-1);
+                }
             }
             return m;
         }
@@ -332,8 +435,10 @@ namespace Bwaa
         internal Desk(Gpu gpu)
         {
             this.gpu = gpu;
+            seat = Seat().Upload(gpu);
             mat = Mat().Upload(gpu);
             board = Case().Upload(gpu);
+            ribbon = Ribbon().Upload(gpu);
             // A single static mesh replaces 65 draws. Reserve the unused UV
             // on each cap for its index and pass the live pressures together.
             var keys = new Mesh();
@@ -348,13 +453,14 @@ namespace Bwaa
             }
             caps=keys.Upload(gpu);
             mouse = MouseBase().Upload(gpu);
+            mouseEar = MouseEar().Upload(gpu);
             var l = new Mesh(); var r = new Mesh();
-            Shell(l,-1,-.17f,1.2f,Blush);
-            Shell(r,1,-.17f,1.2f,Blush);
+            Shell(l,-1,-.17f,1.325f,0xFFEFCB);
+            Shell(r,1,-.17f,1.325f,0xFFEFCB);
             left = l.Upload(gpu); right = r.Upload(gpu);
             roller = Wheel().Upload(gpu);
             var lamp = new Mesh();
-            lamp.Ball(V.Zero,new V(2.95f,1.16f,.6f),0xCCFFDF,14,7);
+            lamp.Ball(V.Zero,new V(2.55f,1.06f,.6f),0xCCFFDF,14,7);
             indicator = lamp.Upload(gpu);
             var rail = new Mesh();
             rail.Ball(V.Zero,new V(11.7f,1.74f,.99f),0xFFF776,16,8);
@@ -367,9 +473,13 @@ namespace Bwaa
             spill = light.Upload(gpu);
         }
 
+        // Shadow widths track the remaining table surface at mouse extremes.
         void Shade(V center, float width, float depth, float strength)
         {
-            gpu.Draw(shadow,M.CreateScale(width,1,depth)*M.CreateTranslation(center),3,strength);
+            width = Math.Min(width,197-Math.Abs(center.X));
+            depth = Math.Min(depth,79-Math.Abs(center.Z-Cz));
+            if (width>0 && depth>0)
+                gpu.Draw(shadow,M.CreateScale(width,1,depth)*M.CreateTranslation(center),3,strength);
         }
         // Keep each soft spot entirely on the key bed. The top row and
         // the outer columns otherwise leave floating patches in profile.
@@ -383,8 +493,7 @@ namespace Bwaa
         }
         void Contact(V hand, float contact)
         {
-            float edge = Mesh.Clamp(Math.Min(Math.Min(hand.X+191,89-hand.X),
-                                    Math.Min(hand.Z-53,184-hand.Z))/14);
+            float edge = Mesh.Clamp(Math.Min(140-Math.Abs(hand.X-Cx),65-Math.Abs(hand.Z-Cz))/14);
             float h = Mesh.Clamp((339-hand.Y)/60);
             if (edge > 0 && h < 1)
                 CapSpot(shadow,new V(hand.X,349.1f,hand.Z),33+12*h,44+12*h,(.27f+.22f*contact)*(1-h)*edge);
@@ -412,13 +521,15 @@ namespace Bwaa
             V center = new V(Cx,0,Cz);
             M body = M.CreateTranslation(p.MousePos);
             gpu.Blend(true);
-            Shade(new V(Cx,380,127),182,89,.42f);
-            Shade(new V(Cx-78,380,131),106,85,.39f);
-            Shade(new V(Cx+78,380,131),106,85,.39f);
-            Shade(p.MousePos+new V(-3,30,3),52,68,.44f);
-            Shade(p.MousePos+new V(0,30,1),40,53,.59f);
+            for (int s=-1;s<=1;s++){
+                Shade(new V(Cx+s*89,380,Cz),90,79,.81f);
+                Shade(new V(Cx+s*89,380,Cz+42),80,37,.33f);
+            }
+            Shade(p.MousePos+new V(-3,30,3),46,63,.49f);
+            Shade(p.MousePos+new V(0,30,1),38,49,.64f);
             gpu.Blend(false);
             gpu.Draw(board,M.CreateTranslation(center),0,0);
+            gpu.Draw(ribbon,M.CreateTranslation(center),2,0);
             gpu.KeyPressures(p.Keys);
             gpu.Draw(caps,M.Identity,5,Travel);
             float max = 0;
@@ -436,18 +547,19 @@ namespace Bwaa
             if (click > .02f)
                 gpu.Draw(indicator,M.CreateScale(click,click,1)*M.CreateTranslation(Cx+117,365.6f,178.25f),2,0);
             gpu.Draw(mouse,body,1,0);
+            float fold = Mesh.Clamp(p.Grip*1.35f);
+            fold = fold*fold*(3-2*fold);
+            for(int s=-1;s<=1;s+=2){
+                M hinge = M.CreateRotationZ(s*.28f)*M.CreateRotationX(.14f+1.53f*fold)
+                        * M.CreateTranslation(s*7.6f,7+5*fold,-20+6*fold);
+                gpu.Draw(mouseEar,hinge*body,0,0);
+            }
             gpu.Draw(left,Button(p.Left,body),4,p.Left);
             gpu.Draw(right,Button(p.Right,body),4,p.Right);
             M spin = M.CreateRotationX(p.Scroll*.52f)*M.CreateTranslation(0,6.8f+2.3f*p.Middle,17);
             gpu.Draw(roller,spin*body,1,0);
             gpu.Blend(true);
             Contact(p.HandL,p.ContactL); Contact(p.HandR,p.ContactR);
-            V delta = p.HandR-p.MousePos;
-            float grip = Mesh.Clamp(1-(delta.X*delta.X+delta.Z*delta.Z)/1156f)
-                       * Mesh.Clamp(1+(delta.Y+17)/20);
-            if (grip > .01f)
-                Shade(p.MousePos+new V(delta.X*.36f,-.7f,5+delta.Z*.28f),24,30,
-                      (.32f+.21f*p.ContactR)*grip);
             // A hand completely covers a single switch. Let a little of its
             // orange backlight spill across the neighbouring caps as well.
             if (max > .02f) for (int i=0; i<Count; i++) if (p.Keys[i] > .02f)

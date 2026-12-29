@@ -18,12 +18,12 @@ namespace Bwaa
         readonly double[] tap = new double[3];
         readonly double[] click = new double[3];
         readonly float[] push = new float[3];
-        readonly int[] rest = { Desk.KeyIndex('6'), Desk.KeyIndex(187) };
+        readonly int[] rest = { Desk.KeyIndex('4'), Desk.KeyIndex(8) };
         readonly int[] target = new int[2];
         readonly double[] strike = { -10, -10 };
         readonly Flight left = new Flight(), right = new Flight();
         const int MouseSeat = -1, Raised = -2;
-        const float Split = -64.5f;
+        internal const float Split = -44.5f;
         static readonly V Pad = new V(0,17,0);
         double rolled = -10;
         internal V MousePos, HandL, HandR;
@@ -155,7 +155,7 @@ namespace Bwaa
             if(side==1 && Grip>.12f)return .083+.00043*d;
             // Pace reaches by visible distance. A row change covers less
             // screen space than a sideways move of the same model length.
-            d=((hand-to)*new V(.895f,1,.44f)).Length();
+            d=((hand-to)*new V(Scene.DeskScale,Scene.DeskHeight,.44f)).Length();
             return .043+.00031*d+.00019*Math.Max(0,d-68);
         }
         double MouseArrival() {
@@ -331,10 +331,10 @@ namespace Bwaa
             LookX=Follow(LookX,(x*.93f+glance)*(1-Joy),27,dt);
             LookY=Follow(LookY,(y*.91f+.07f+energy*.52f)*(1-Joy)-.33f*Joy,27,dt);
             sx=Follow(sx,x,11,dt);sy=Follow(sy,y,11,dt);
-            MousePos=new V(148+23*sx,350,120+20*sy);
+            MousePos=new V(148+(sx<0?15:22)*sx,350,120+20*sy);
             Lean=Follow(Lean,sx*.208f+energy*.043f*Sin(now*16),8.5f,dt);
             Nod=sy*.131f+energy*.113f+.107f*shock-.1f*Bang;
-            Sway=.057f+.045f*Sin(now*1.94)+.062f*sx+Joy*.112f*Sin(a*10.6);
+            Sway=.034f*Sin(now*1.94)+.062f*sx+Joy*.112f*Sin(a*10.6);
             Ear=Sin(now*2.7)*.041f+.095f*speed+.075f*flick+.07f*shock+.18f*Joy*Sin(a*17);
             Hands(previous,dt);
             Expression.Sample(this,dt,now);

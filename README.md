@@ -1,12 +1,12 @@
 # 疯狂的兔子 · Windows 桌宠
 
-**[下载 v1.0.0.4 Windows 64 位单文件版（EXE）](https://github.com/whitelisaxnsag9325-alt/sunyuheng/releases/download/v1.0.0.4/Bwaa-v1.0.0.4-win-x64.exe)**　 [最新版与校验值](https://github.com/whitelisaxnsag9325-alt/sunyuheng/releases/latest)　 [历史版本](https://github.com/whitelisaxnsag9325-alt/sunyuheng/releases)
+**[下载 v1.0.0.5 Windows 64 位单文件版（EXE）](https://github.com/whitelisaxnsag9325-alt/sunyuheng/releases/download/v1.0.0.5/Bwaa-v1.0.0.5-win-x64.exe)**　 [最新版与校验值](https://github.com/whitelisaxnsag9325-alt/sunyuheng/releases/latest)　 [历史版本](https://github.com/whitelisaxnsag9325-alt/sunyuheng/releases)
 
 下载后直接双击 EXE。若旧版正在运行，请先右键托盘里的兔子图标选择「退出」，再打开新版。
 
 兔子会跟着你打字、移动鼠标和点击。双击时，它会先举起双手，再一高一低地张开手臂。敲键、点击或移动鼠标，都可以让它提早回到工作状态。
 
-v1.0.0.4 给兔子戴上了粉色耳机，耳罩上有白兔浮雕，麦克风跟着头部一起转动。兔子坐在薄荷绿包边的粉色桌垫上，双手搭在键盘上排。键帽换成奶油色、薄荷绿和浅粉色，按下时仍会亮起。
+v1.0.0.5 的兔子戴着粉紫耳机，头梁从两只长耳前方经过，耳罩上有白兔浮雕。紫色桌板下能看到脚掌和圆形花垫。桌上的小鼠标也有两只耳朵，兔子伸手握住鼠标时，它们会向后折。
 
 ![演示打字、鼠标移动、左右键和举手互动的动画](media/preview.gif)
 
@@ -16,9 +16,9 @@ v1.0.0.4 给兔子戴上了粉色耳机，耳罩上有白兔浮雕，麦克风�
 
 右键兔子或托盘图标，打开「视角」。默认是 **337.5°**，每隔 22.5° 可选一个方向，共 16 档。选 0° 可以正面看打字，270° 可以看侧面的坐姿和耳罩，180° 可以看见尾巴。切换时，按住的键和正在播放的动作会继续。
 
-![同一坐姿从背面到左前方的八个角度](media/angles.png)
+![从正面开始每隔 30° 渲染的十二个方向](media/angles.png)
 
-图中采用较低的观察角度，方便看清侧面轮廓。实际桌宠的视角略高，能看到更多键帽。鼠标固定在键盘同一侧，从另一侧看时会被键盘遮住。
+上图每隔 30° 展示一次，方便对照前后左右的轮廓。桌宠菜单仍按 22.5° 分档，视线略高，能看到更多键帽。鼠标始终在键盘同一侧，切到另一侧时会被键盘遮住。
 
 ## 第一次使用
 
@@ -61,11 +61,11 @@ v1.0.0.4 给兔子戴上了粉色耳机，耳罩上有白兔浮雕，麦克风�
 
 - `src/Host.cs` 和 `src/Native.cs` 管理透明窗口、托盘、输入和刷新时钟。
 - `src/Pose.cs` 与 `src/Acting.cs` 共同控制视线、表情、呼吸和手部动作。
-- `src/Scene.cs` 组织相机与场景。`src/Sculpt.cs`、`src/Mesh.cs`、`src/Arms.cs`、`src/Headset.cs` 和 `src/Desk.cs` 生成兔子、耳机、桌垫与键鼠的三维网格。
+- `src/Scene.cs` 组织相机与场景。`src/Sculpt.cs`、`src/Mesh.cs`、`src/Arms.cs`、`src/Headset.cs` 和 `src/Desk.cs` 生成兔子、耳机、桌板、圆垫与键鼠的三维网格。
 - `src/Gpu.cs`、`src/bwaa.vert` 和 `src/bwaa.frag` 负责离屏绘制、形变和材质。
 - `tests/InputTests.cs` 用合成事件检查输入解码与联动，不向系统注入按键。
 - `.\build.ps1 -Test -Measure -Turntable` 检查输入、65 键触点、750 组动作打断和 16 档视角的画面边界。每档覆盖 1,925 帧，共 30,800 帧。
-- `bin\angles` 下的 `desk00.png` 至 `desk15.png` 展示完整桌面，`desk-reference.png` 排列出上图的八个角度。另有 16 个无桌具视角和 15 张眼睑测试图。全闭时切换视线，画面应逐像素一致。
+- `bin\angles` 下的 `desk00.png` 至 `desk15.png` 对应菜单的 16 档方向。`ref000.png` 至 `ref330.png` 生成十二视角对照图 `desk-reference.png`。默认 512 像素渲染还会检查耳尖到坐垫的高度、双耳跨度、耳罩外宽、瞳距、圆垫直径、键盘宽度和四个方向的桌板尺寸。另有 16 个无桌具视角和 15 张眼睑测试图。全闭时切换视线，画面应逐像素一致。
 - `.\tests\Check-Desktop.ps1` 会短暂打开真实透明窗口，使用合成事件检查按键、鼠标、举手、缩放、切换视角和隐藏恢复。
 - `.\tests\Measure-Desktop.ps1 -Rounds 2` 统计窗口成功提交的帧率、帧间隔、进程 CPU、工作集和可用的 GPU 3D 引擎计数。每轮待机和演示各约 7 秒。默认目标为待机 30 FPS、互动 120 FPS，显示效果还受设备和屏幕刷新率影响。
 

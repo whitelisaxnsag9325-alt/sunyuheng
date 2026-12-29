@@ -144,7 +144,7 @@ namespace Bwaa
             pose.Aim(0,0);Advance();
             Check(pose.Grip<.01, "First cursor sample does not count as movement");
             pose.Aim(-.94f, .73f);Advance();
-            Check(pose.MousePos.X<130 && pose.MousePos.Z>130,"Mouse moves on two axes");
+            Check(pose.MousePos.X>133 && pose.MousePos.X<135 && pose.MousePos.Z>130,"Mouse moves on two axes");
             pose.Mouse(1,0);pose.Mouse(0,0);Advance(8);
             Check(pose.Left>.9,"Short mouse press remains visible");
             pose.Demo(); Advance(900);pose.Key('W', true);Advance(15);

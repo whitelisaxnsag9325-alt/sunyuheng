@@ -9,15 +9,15 @@ namespace Bwaa
         // Coordinates in the frontal registration. Each cross section stores
         // height, half width, front and back depth. There is no chin/neck seam.
         static readonly float[,] sections={
-            {-70,0,1,1}, {-69,12,13,-12}, {-66,23,24,-24}, {-60,35,35,-36},
-            {-51,45,44,-46}, {-39,52,51,-55}, {-24,55.8f,54.8f,-60},
-            {-10,56.5f,56,-61},{3,55.4f,55,-60},{16,53,52.6f,-57},
-            {31,49.3f,49,-52},{44,45.1f,43,-46},{53,41.4f,36.5f,-41},
-            {60,38,31,-38},{65,37.8f,31,-37},{74,40.6f,34,-37},
-            {84,44,37,-38},{96,44.5f,39,-41},{112,46.7f,42.5f,-47},
-            {125,51.5f,43,-54},{138,54.8f,41.3f,-59},{149,55.4f,38,-60.5f},
-            {160,54,34,-59},{170,50.8f,29,-55},{177,44,23,-48},
-            {181,35,16,-39},{183,23,6,-29},{183.2f,0,-11,-11}
+            {-75,0,0,0},{-74,11,13,-11},{-71,21,24,-22},{-66,30,33,-31},
+            {-59,39,42,-39},{-47,48,51,-48},{-31,54,56,-55},
+            {-17,55.8f,57,-57},{-3,55.4f,56.5f,-57},{11,53.3f,54,-54},
+            {26,49.5f,51.7f,-49},{40,44.5f,48,-44},{51,40.7f,40,-40},
+            {59,39.4f,36,-38},{66,39.8f,36,-37},{75,42,38,-37},
+            {86,43,39,-38},{100,44,41,-41},{113,47,42.3f,-46},
+            {125,51,43,-51},{138,54,41,-55},{150,55,38,-57},
+            {162,54,33,-56},{171,51,28,-53},{177,46,22,-47},
+            {181,38,14,-40},{183,27,6,-32},{183.2f,0,-13,-13}
         };
         static float Section(float y,int column){
             int last=sections.GetLength(0)-1,i=0;
@@ -36,12 +36,12 @@ namespace Bwaa
             float belly=(float)Math.Exp(-Math.Pow(x/32,2)-Math.Pow((y-115)/37,2));
             // Roll the pad into the flank instead of adding a raised disc.
             float front=Mesh.Clamp(1-u*u);
-            return z+front*(4.3f*cheek+6.8f*belly);
+            return z+front*(4.6f*cheek+3.5f*belly);
         }
         int Sculpt(){
             var m=new Mesh();
             m.Grid(128,152,(u,v)=>{
-                float a=u*2*Mesh.Pi, y=56.6f+126.6f*Sin(Mesh.Pi*(v-.5f));
+                float a=u*2*Mesh.Pi, y=54.1f+129.1f*Sin(Mesh.Pi*(v-.5f));
                 float x=Section(y,1)*Sin(a), z=Front(x,y);
                 if(Cos(a)<0)z=Section(y,3)+.5f*(Section(y,2)-Section(y,3))*(1+Cos(a));
                 return new V(x,y,z);
@@ -52,29 +52,30 @@ namespace Bwaa
         // extends into the haunch so the ankle still reads in side view.
         int Foot(){
             var m=new Mesh();
+            // Loft from the heel to the toe. A broad, almost flat end
+            // faces forward and slightly outwards, carrying the pink pad.
+            // Each row holds z, centre x/y, horizontal and vertical radii.
             float[,] profile={
-                {139,0,0,19},{145,15,16,20},{151,21,22,21},
-                {158,23,25.5f,22},{165,23.7f,27.2f,23},{172,23,27.6f,23},
-                {177,21.5f,26,23},{181,18,22,22},{183,14,17,22},
-                {183.35f,10,11,22},{183.35f,0,0,22}
+                {-44,31,158,0,0},{-38,32,158,8,11},{-27,33,158,16,19},
+                {-11,35,159,21,23},{8,37,161,22,22.2f},{21,39,162,22,21.35f},
+                {32,41,161,21.5f,22.3f},{41,42.5f,160,20,23.3f},
+                {47,43.5f,160,18.8f,22.5f},{50,44,160,16.7f,20.2f},
+                {51.5f,44.4f,160,13,16},{52.4f,44.5f,160,0,0}
             };
-            m.Grid(64,52,(u,v)=>{
+            var value=new float[5];
+            m.Grid(80,64,(u,v)=>{
                 float t=v*(profile.GetLength(0)-1);
                 int i=Math.Min((int)t,profile.GetLength(0)-2);
-                float a=u*Mesh.Pi*2;
-                V pos=V.Zero;
-                for(int c=0;c<4;c++){
+                float a=u*Mesh.Pi*2,k=t-i;
+                for(int c=0;c<5;c++){
                     float prev=profile[Math.Max(0,i-1),c],next=profile[Math.Min(i+2,profile.GetLength(0)-1),c];
-                    float start=profile[i,c],end=profile[i+1,c],k=t-i;
-                    float val=start+(end-start)*k*k*(3-2*k)+.5f*k*(1-k)*((end-prev)*(1-k)-(next-start)*k);
-                    if(c==0)pos.Y=val;
-                    if(c==1)pos.X=val*Signed(Sin(a),.91f);
-                    if(c==2)pos.Z=val*Signed(Cos(a),.91f);
-                    if(c==3)pos.Z+=val;
+                    float start=profile[i,c],end=profile[i+1,c];
+                    value[c]=start+(end-start)*k*k*(3-2*k)+.5f*k*(1-k)*((end-prev)*(1-k)-(next-start)*k);
                 }
-                float inner=Mesh.Clamp(-pos.X/22), arch=Mesh.Clamp((175-pos.Y)/12);
-                pos.X+=21.5f+.055f*(pos.Y-152)+.112f*pos.Z-1.6f*inner*arch*arch;
-                return pos;
+                float dx=value[3]*Signed(Cos(a),.93f),dy=value[4]*Signed(Sin(a),.93f);
+                float cant=Mesh.Clamp((value[0]-25)/25);
+                return new V(value[1]+dx+.13f*dy+.7f*cant,Math.Min(183.35f,value[2]+dy-.114f*dx),
+                             value[0]-cant*(.235f*dx-.06f*dy));
             },(u,v)=>White);
             return m.Upload(gpu);
         }
@@ -82,21 +83,20 @@ namespace Bwaa
         // and inner wall all use the same curve at their shared boundaries.
         static V Contour(float phase,float t,bool cavity) {
             float a=phase*2*Mesh.Pi;
-            float u=Signed(Sin(a),.714f),v=Signed(-Cos(a),.765f);
+            float u=Signed(Sin(a),.645f),v=Signed(-Cos(a),.668f);
             float k=cavity?0:t;
-            float w=(44.2f+6.1f*k)*(cavity?1-t:1);
-            float h=(17.7f+12.6f*k)*(cavity?1-t:1);
-            float x=w*u*(1-.115f*v);
-            float q=x/44.2f;
-            // Independently lifted corners, a slightly sagging upper lip
-            // and an off-centre, two-lobed lower lip.
-            float y=19.6f+h*v-8.1f*q*q+.72f*q+.64f*Sin(q*3.2f)
-                   -2.8f*Mesh.Clamp(v)*Cos(q*5.16f+.45f)+.38f*Mesh.Clamp(-v)*Cos(q*4.2f);
+            float w=(41.3f+5.12f*k)*(cavity?1-t:1);
+            float h=(14.9f+14.8f*k)*(cavity?1-t:1);
+            float x=w*u*(1-.137f*v);
+            float q=x/41.3f;
+            // Lifting only the two corners keeps the lower rim rounded.
+            float y=14.12f+h*v-(6.25f-4.8f*k)*q*q*(1-v)-k*(6.15f*q*q+2.3f*Pow(q,4))*Mesh.Clamp(v)
+                   -1.5f*(1-k)*Mesh.Clamp(v)*Cos(q*4.82f)+.58f*Mesh.Clamp(-v)*Cos(q*4.1f);
             float z=Front(x,y);
-            if(cavity)z+=5.3f-43*Pow(t,.49f);
+            if(cavity)z+=5.8f-45*Pow(t,.53f);
             else {
-                float roll=Sin(Mesh.Pi*Pow(t,.65f));
-                z+=5.3f*(1-t)+(4.95f-2.4f*v)*roll-.32f*t;
+                float roll=Sin(Mesh.Pi*Pow(t,.73f));
+                z+=5.8f*(1-t)+(4.3f-1.5f*v)*roll-.62f*t;
             }
             return new V(x,y,z);
         }
@@ -109,7 +109,7 @@ namespace Bwaa
             var m=new Mesh();
             for(int side=-1;side<=1;side+=2){
                 var tooth=new Mesh();
-                tooth.Box(V.Zero,new V(side<0?19.1f:18.6f,side<0?22.7f:20.6f,11.1f),4.4f,0xfffdf6);
+                tooth.Box(V.Zero,new V(19.6f,17.9f,11.8f),4.1f,0xfffdf6);
                 for(int i=0;i<tooth.verts.Count;i++){
                     var a=tooth.verts[i];
                     a.p.X*=1-a.p.Y*.005f;
@@ -117,20 +117,22 @@ namespace Bwaa
                     a.n=V.Normalize(a.n+new V(a.p.X*.032f,a.p.Y*.013f,0));
                     tooth.verts[i]=a;
                 }
-                m.Add(tooth,M.CreateRotationY(side*.34f)*R(side<0?.204f:-.107f)*T(side*17.35f,3.9f+side*.76f,48.2f));
+                m.Add(tooth,M.CreateRotationY(side*.34f)*R(-side*.114f)*T(side*16.7f,.68f,49.1f));
             }
             return m.Upload(gpu);
         }
         int Shell() {
             var m=new Mesh();
-            m.Grid(88,78,(u,v)=>{
+            // Curved pinna with a real front recess, rolled ivory edge
+            // and a broad convex back. The rim follows the taper at the root.
+            m.Grid(112,92,(u,v)=>{
                 float a=u*2*Mesh.Pi,k=Sin((v-.5f)*Mesh.Pi);
-                float r=Pow(Math.Max(0,1-k*k),.452f);
+                float r=Pow(Math.Max(0,1-k*k),.463f);
                 float x=r*Sin(a),z=r*Cos(a);
-                float rim=Mesh.Clamp(1-(x*x+(k+.025f)*(k+.025f))*1.42f);
+                float rim=Mesh.Clamp((.808f-x*x-(k+.052f)*(k+.052f))/.452f);
                 float cavity=rim*rim*(3-2*rim);
-                return new V(x*(21.35f-6.45f*k)+1.45f*Sin(k*3),-45+58*k,
-                    15.6f*z-12*k*k+10*k-(z>0?10.7f*cavity:0));
+                return new V(x*(23.9f-7.5f*k),-45+58*k,
+                    18.1f*z-5*k*k+10*k-(z>0?10.9f*cavity:0));
             },(u,v)=>White);
             return m.Upload(gpu);
         }

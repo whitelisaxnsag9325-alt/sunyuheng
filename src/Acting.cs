@@ -40,20 +40,20 @@ namespace Bwaa
             lag=F(lag,p.Lean,4.9f,dt);
             breath=F(breath,p.Breath,6,dt);
             Reach=F(Reach,p.Grip*(1-p.Joy),17,dt);
-            Push=F(Push,Math.Max(0,p.HandR.X-60)*.0035f-Math.Max(0,-p.HandL.X-104)*.006f,13,dt);
+            Push=F(Push,Math.Max(0,p.HandR.X-83)*.0044f-Math.Max(0,-p.HandL.X-89)*.006f,13,dt);
             left=F(left,p.Ear+(p.Lean-lag)*.59f-.167f*p.Joy-.22f*Strike,13,dt);
             right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);
             EarL=left-.04f*breath-.13f*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));
-            EarR=right+.056f*breath+.034f*Sin(3.7f*t+.57f);
+            EarR=right+.056f*breath+.034f*Sin(3.7f*t);
             Jaw=breath*1.84f+Sin(t*3.16f)*1.24f-12.6f*focus+5.4f*smile
                 +9.1f*p.Joy+3.6f*gasp-3.35f*Strike+1.85f*attention*Sin(t*18);
             Squint=Sat(.59f*focus+.44f*smile-.65f*p.Joy);
-            Tilt=curl*.34f+.049f*Sin(.86f*t+.41f)+.054f*Shift;
+            Tilt=curl*.34f+.043f*Sin(.86f*t)+.054f*Shift;
             float smirk=1.12f*Sin(t*1.75f)+.93f*p.LookX+1.6f*smile+1.48f*Shift;
             Values=new M(Jaw,smirk,Squint,smile,
                 p.Blink-p.LidBias,p.Blink+p.LidBias,attention,gasp,
                 EarL,EarR,breath,Reach,
-                focus,lag,p.Grip,click);
+                0,0,p.Grip,0);
         }
     }
 }
