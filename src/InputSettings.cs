@@ -41,7 +41,7 @@ namespace Bwaa
             art.Key.Set("A",0,0); art.Mouse.Set("",4,38);
             Add("showKeys","按键名称",24,55,246,77);
             Add("showMouse","鼠标操作",282,55,246,77);
-            Add("sound","键鼠音效",395,150,133,34);
+            Add("sound","键鼠与拖动音效",365,150,163,34);
             Add("volume","音量",44,206,337,40);
             Add("mute","静音",407,206,101,40);
             Add("keyTone","键盘音色",44,302,464,40);
@@ -187,7 +187,7 @@ namespace Bwaa
             Label(g,"鼠标音色",body,Ink,44,359,227,32);
             string info=failed?"设置仅本次生效，请检查本地目录写入权限。":
                 note!=""?note:opt.Mute?"已静音，试听也已关闭。":
-                !opt.Sound?"已关闭键鼠音效，仍可试听。":"选择音色即可试听，设置自动保存。";
+                !opt.Sound?"已关闭键鼠与拖动音效，仍可试听。":"选择音色即可试听，设置自动保存。";
             Label(g,info,small,failed?HintSprite.Ink(0xB53166):Muted,24,465,400,32);
         }
         protected override void Dispose(bool disposing)

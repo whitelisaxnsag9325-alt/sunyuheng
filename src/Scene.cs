@@ -72,7 +72,8 @@ namespace Bwaa
             Acting acting=p.Expression;
             float reach=acting.Reach,beat=acting.Strike;
             float roll=-.065f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
-            return T(0,-136,0)*S(1.2f+.012f*p.Breath,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat,1.205f)*
+            float load=p.Carry.Impact-.4f*p.Carry.Height;
+            return T(0,-136,0)*S(1.2f+.012f*p.Breath+.018f*load,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat-.049f*load,1.205f)*
                     M.CreateRotationY(-.13f*reach+.24f*p.Lean)*R(roll)*
                     T(-6*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward+5*acting.Push);
         }
@@ -84,15 +85,26 @@ namespace Bwaa
             float cx=22*p.Lean-reach*10+acting.Push*14+acting.Shift*3;
             float cy=214.5f-3.25f*p.Breath-14*p.Bang+reach*2+4*beat;
             float turn=p.Lean*(1.33f-.51f*acting.Typing)+.036f*Sin(p.Time*1.5f);
+            CarryMotion carry=p.Carry;
+            float up=carry.Height, load=carry.Impact;
+            float c=Cos(orbit),s=Sin(orbit);
+            cy+=12*load-5*up-4*carry.Bob;
             // Pivot below the jaw. Filtering the movement of this pivot separately
             // from the eyes keeps a quick look from translating the whole neck.
             M rest=S(1.2f,1.2f,1.255f);
-            M rotate=M.CreateRotationY(turn)*M.CreateRotationX(.075f-acting.Pitch-.058f*acting.Typing)*
+            M rotate=M.CreateRotationY(turn)*M.CreateRotationX(.075f-acting.Pitch-.058f*acting.Typing+.05f*up-.09f*load)*
                      R((p.Sway+acting.Tilt)*(1-.39f*acting.Typing)-.035f*reach);
+            // Roll about the neck in screen space. In a side view the desk
+            // occupies most of one half, leaving less room for the ear tips.
+            float room=1-.93f*Mesh.Clamp((Math.Abs(s)-.2f)/.5f);
+            float swing=carry.Swing*(s*carry.Swing>0?room:1);
+            if(carry.Active) rotate*=M.CreateFromAxisAngle(new V(-s,0,c),-.145f*swing);
             M face=rest*T(0,-45,0)*rotate*T(cx,cy+45,-24.5f+9*acting.Forward);
-            earLeft=acting.EarL;earRight=acting.EarR;
+            float trail=-.134f*c*carry.Ears*(s*carry.Ears>0?room:1);
+            float spread=room*(.082f*up+.17f*load+.055f*carry.Bob);
+            earLeft=acting.EarL+trail-spread;earRight=acting.EarR+trail+spread;
             float edge=Math.Min(EarTop(EarBase(-1)*face),EarTop(EarBase(1)*face));
-            float gap=7-edge;
+            float gap=7+8*up-edge;
             float shift=.5f*(gap+(float)Math.Sqrt(gap*gap+9));
             face.M42+=shift;cy+=shift;
             // Planted lower legs and a breathing chest share a bind pose.
@@ -101,13 +113,16 @@ namespace Bwaa
             M torso=Torso(p);
             float glance=acting.Typing*.68f;
             float keys=-(p.HandL.X+p.HandR.X+3)/205;
-            float c=Cos(orbit),s=Sin(orbit);
             // All reference views use a common model scale,
             // projected at one unit per pixel in a 512 px comparison frame.
             float zoom=deskView?1:props?1.08f:1.12f;
             gpu.State(new M(p.LookX*(1-glance)+keys*glance,p.LookY*(1-glance)+.66f*glance,p.Blink,p.Joy, p.Bang,p.Flare,p.Breath,p.Time,
-                c,s,deskView?.09f:props?.126f:0,zoom,0,0,KeyPlane,DeskScale));
+                c,s,deskView?.09f:props?.126f:0,zoom,-5*carry.Swing,-8*up-2*carry.Bob+2*load,KeyPlane,DeskScale));
             M mood=acting.Values;
+            float bank=.031f*carry.Swing;
+            mood.M31=Cos(bank); mood.M32=Sin(bank);
+            mood.M11+=3*up;
+            mood.M13=Math.Min(1,mood.M13+.34f*Math.Max(0,load));
             // Centre the live window between the character and the desk.
             // The comparison sheet is registered to the cushion instead.
             mood.M41=DeskHeight; mood.M42=DeskDepth;

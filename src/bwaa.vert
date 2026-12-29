@@ -226,6 +226,11 @@ void main(){
     vec3 eye=view*(P-pivot);
     eye.x-=s*uMood[3].w;
     N=view*N;
+    // Carry all props, contact shadows and palms in one rigid frame.
+    vec2 bank=uMood[2].xy;
+    mat2 roll=mat2(bank.x,bank.y,-bank.y,bank.x);
+    eye.xy=roll*eye.xy+uState[3].xy;
+    N.xy=roll*N.xy;
     // The long lens keeps the brow nearly level while showing the
     // thickness of the keycaps and the ellipse of the seat below.
     float w=b>0.?1.-eye.z/3000.:1.;

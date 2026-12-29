@@ -77,13 +77,18 @@ namespace Bwaa
 
                 audio.Button(false, true);
                 audio.Key(65);
+                audio.Lift();
+                audio.Land(.5f);
                 audio.Clear();
                 audio.Button(false, false);
                 Render(audio, 0);
                 audio.Key(66);
+                audio.Lift();
                 audio.Configure(40, false, false, 1, 2);
                 audio.Key(67);
                 audio.Button(true, true);
+                audio.Lift();
+                audio.Land(1);
                 Render(audio, 0);
                 audio.PreviewKey();
                 audio.PreviewMouse();
@@ -94,9 +99,12 @@ namespace Bwaa
                     audio.Configure(40, false, true, 1, 2);
                     audio.Key(65);
                     audio.Button(false, true);
+                    audio.Land(1);
                     audio.Configure(mute ? 40 : 0, mute, true, 1, 2);
                     audio.Key(66);
                     audio.Button(true, true);
+                    audio.Lift();
+                    audio.Land(1);
                     audio.PreviewMouse();
                     audio.PreviewKey();
                     Render(audio, 0);
@@ -118,11 +126,96 @@ namespace Bwaa
                 Render(audio, 18);
             }
         }
+        static long GestureClip(InputAudio audio, int blocks, string name)
+        {
+            int count = 0, last = 0, peak = 0, steepest = 0;
+            long energy = 0;
+            while (audio.Mix(block))
+            {
+                if (++count > blocks) throw new InvalidOperationException(name + " overran its tail.");
+                if (count == 1) Check(block[0] == 0, name + " starts abruptly.");
+                foreach (int v in block)
+                {
+                    peak = Math.Max(peak, Math.Abs(v));
+                    steepest = Math.Max(steepest, Math.Abs(v - last));
+                    energy += (long)v * v;
+                    last = v;
+                }
+            }
+            Check(count == blocks && last == 0, name + " duration or tail.");
+            Check(peak > 2500 && peak <= 6000 && steepest < 1100, name + " peak or sharp edge.");
+            Console.WriteLine("{0}: {1} ms, peak={2}, maxStep={3}, RMS100={4:F0}",
+                              name, count * 10, peak, steepest, Math.Sqrt(energy / 4410.0));
+            return energy;
+        }
+        static void DragSounds()
+        {
+            using (var audio = new InputAudio(true))
+            {
+                audio.Configure(100, false, true, 0, 0);
+                audio.Key('A');
+                long key = Render(audio, 18);
+                audio.Button(false, true);
+                long click = Render(audio, 6);
+                audio.Button(false, false);
+                click += Render(audio, 6);
+                audio.Lift();
+                long lift = GestureClip(audio, 12, "Lift");
+                long soft = 0, hard = 0;
+                for (int i = 0; i <= 4; i++)
+                {
+                    audio.Land(i / 4f);
+                    long energy = GestureClip(audio, 15, "Land " + i);
+                    Check(energy > hard, "Landing strength must increase energy.");
+                    if (i == 0) soft = energy;
+                    hard = energy;
+                }
+                Check(lift > click * .7 && lift < key * 1.5 && soft > key * .5 && hard < key * 2 &&
+                      hard < soft * 2, "Gesture energy out of balance with keyboard and mouse.");
+                audio.Land(-1);
+                Check(Render(audio, 15) == soft, "Negative landing strength.");
+                audio.Land(2);
+                Check(Render(audio, 15) == hard, "Excess landing strength.");
+                audio.Configure(20, false, true, 3, 2);
+                audio.Lift();
+                long quiet = Render(audio, 12);
+                Check(quiet * 25 > lift * .98 && quiet * 25 < lift * 1.02, "Lift volume scaling.");
+                audio.Land(1);
+                quiet = Render(audio, 15);
+                Check(quiet * 25 > hard * .98 && quiet * 25 < hard * 1.02, "Landing volume scaling.");
+
+                audio.Configure(100, false, true, 0, 0);
+                audio.PreviewMouse();
+                for (int i = 0; i < 500; i++) audio.Lift();
+                Render(audio, 16); // The delayed mouse release must survive.
+                int last = 0, steepest = 0, peak = 0;
+                for (int i = 0; i < 40; i++)
+                {
+                    if ((i & 1) == 0) audio.Lift(); else audio.Land(1);
+                    if (!audio.Mix(block)) throw new InvalidOperationException("Lost overlapping gesture.");
+                    foreach (int v in block)
+                    {
+                        peak = Math.Max(peak, Math.Abs(v));
+                        steepest = Math.Max(steepest, Math.Abs(v - last));
+                        last = v;
+                    }
+                }
+                Check(peak > 0 && peak < 16000 && steepest < 2200, "Rapid drag click or overload.");
+                Render(audio, 14);
+                audio.Land(1);
+                Check(audio.Mix(block), "Missing first landing block.");
+                audio.Land(0);
+                audio.Lift();
+                audio.Clear(); // Also discard the short overlap fade.
+                Render(audio, 0);
+            }
+        }
         static void Main()
         {
             Banks();
             Switches();
-            Console.WriteLine("Audio: {0} offline checks passed (128 key and 64 mouse samples).", checks);
+            DragSounds();
+            Console.WriteLine("Audio: {0} offline checks passed (128 key, 64 mouse and 6 drag sounds).", checks);
         }
     }
 }

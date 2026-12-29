@@ -12,10 +12,11 @@ namespace Bwaa
     {
         const int Rate = 44100, Frames = Rate / 100, Buffers = 3;
         const int KeyTakes = 32, MouseTakes = 16, MouseBase = 4 * KeyTakes;
-        const int KeyVoices = 12, Voices = KeyVoices + 8;
+        const int LiftClip = MouseBase + 4 * MouseTakes, LandClip = LiftClip + 1, LandTakes = 5;
+        const int KeyVoices = 12, DragVoice = KeyVoices + 8, Voices = DragVoice + 4;
         static readonly string[] keyboard = { "standard", "mahjong", "magnetic", "blue" };
         static readonly string[] mouse = { "regular", "silent", "gaming", "crisp" };
-        readonly short[][] clips = new short[MouseBase + 4 * MouseTakes][];
+        readonly short[][] clips = new short[LandClip + LandTakes][];
         readonly int[] keyCursor = new int[4], mouseCursor = new int[2], held = new int[2];
         readonly int[] sum = new int[Frames];
         readonly object gate = new object();
@@ -36,7 +37,7 @@ namespace Bwaa
 
         internal static string Credits
         {
-            get { return ReadNotice("keys") + "\r\n\r\n" + ReadNotice("mouse"); }
+            get { return "提起与放下音效由桌宠在本机合成。\r\n\r\n" + ReadNotice("keys") + "\r\n\r\n" + ReadNotice("mouse"); }
         }
         static string ReadNotice(string group)
         {
@@ -121,7 +122,7 @@ namespace Bwaa
                 {
                     // Preserve the matched release even if the tone changed during a drag.
                     int delay = 0;
-                    for (int i = KeyVoices; i < Voices; i++)
+                    for (int i = KeyVoices; i < DragVoice; i++)
                         if (active[i].Clip == held[side] && active[i].Position == 0) delay = Frames;
                     Start(held[side] + 1, delay);
                     held[side] = 0;
@@ -139,12 +140,34 @@ namespace Bwaa
             }
         }
 
+        internal void Lift() { Gesture(LiftClip); }
+        internal void Land(float strength)
+        {
+            float weight = strength > 0 ? Math.Min(1, strength) : 0;
+            Gesture(LandClip + (int)(weight * (LandTakes - 1) + .5f));
+        }
+        void Gesture(int clip)
+        {
+            lock (gate)
+            {
+                if (stopped || level == 0 || !enabled) return;
+                Start(clip, 0);
+            }
+        }
+
         void Start(int clip, int delay)
         {
             // Independent circular pools bound latency during overlapping keystrokes.
             int slot;
             if (clip < MouseBase) { slot = nextKey; nextKey = (nextKey + 1) % KeyVoices; }
-            else { slot = KeyVoices + nextMouse; nextMouse = (nextMouse + 1) % (Voices - KeyVoices); }
+            else if (clip < LiftClip) { slot = KeyVoices + nextMouse; nextMouse = (nextMouse + 1) % (DragVoice - KeyVoices); }
+            else
+            {
+                // Keep lift and landing independent. On rapid re-grabs fade the
+                // previous copy over one block instead of cutting at a nonzero sample.
+                slot = DragVoice + (clip == LiftClip ? 0 : 1);
+                if (active[slot].Position > 0) active[slot + 2] = active[slot];
+            }
             active[slot] = new Voice { Clip = clip, Position = -delay, Started = Stopwatch.GetTimestamp() };
             wake.Set();
         }
@@ -179,6 +202,43 @@ namespace Bwaa
                 LoadBank("keys." + keyboard[tone], tone * KeyTakes, KeyTakes, 18 * Frames);
                 LoadBank("mouse." + mouse[tone], MouseBase + tone * MouseTakes, MouseTakes, 6 * Frames);
             }
+            clips[LiftClip] = MakeGesture(true, 0);
+            for (int i = 0; i < LandTakes; i++)
+                clips[LandClip + i] = MakeGesture(false, i / (LandTakes - 1.0));
+        }
+
+        // A small suction pop on release and a damped cushion on contact.
+        // Generate these once on the audio thread, never in a mouse callback.
+        static short[] MakeGesture(bool lift, double weight)
+        {
+            var noise = new Random(lift ? 7487 : 1931);
+            var x = new double[(lift ? 12 : 15) * Frames];
+            double low = 0, mid = 0, soft = 0, phase = 0, energy = 0, peak = 0;
+            for (int i = 0; i < x.Length; i++)
+            {
+                double t = i / (double)Rate;
+                // Two low-pass stages roll off the hiss above the felt rustle.
+                mid += (lift ? .21 : .15) * (2 * noise.NextDouble() - 1 - mid);
+                soft += .18 * (mid - soft);
+                low += .039 * (soft - low);
+                double cloth = soft - low;
+                double hz = lift ? 685 - 425 * Math.Exp(-t / .037)
+                                 : 127 - 14 * weight + 107 * Math.Exp(-t / .019);
+                phase += 2 * Math.PI * hz / Rate;
+                double body = Math.Sin(phase) + .31 * Math.Sin(1.79 * phase + .32) * Math.Exp(-t / .019);
+                double air = lift ? 3.4 * Math.Min(1, t / .017) * Math.Exp(-t / .039)
+                                  : 4.2 * Math.Exp(-t / .023);
+                double edge = Math.Min(1, t / .004) * Math.Min(1, (x.Length - 1 - i) / (.009 * Rate));
+                x[i] = edge * (body * Math.Exp(-t / (lift ? .021 : .028 + .005 * weight)) + air * cloth);
+                energy += x[i] * x[i];
+                peak = Math.Max(peak, Math.Abs(x[i]));
+            }
+            // Match integrated energy to a single key tap, with a gentler peak.
+            double rms100 = lift ? 870 : 890 + 300 * weight;
+            double scale = Math.Min(6000 / peak, rms100 * Math.Sqrt((Rate / 10.0) / energy));
+            var pcm = new short[x.Length];
+            for (int i = 0; i < x.Length; i++) pcm[i] = (short)Math.Round(x[i] * scale);
+            return pcm;
         }
 
         // Mix one 10 ms block. Also used by offline tests without opening a device.
@@ -202,6 +262,12 @@ namespace Bwaa
                         continue;
                     }
                     playing = true;
+                    if (i >= DragVoice + 2)
+                    {
+                        for (int j = 0; j < Frames; j++) sum[j] += clip[p + j] * (Frames - 1 - j) / Frames;
+                        active[i] = new Voice();
+                        continue;
+                    }
                     if (p >= 0)
                         for (int j = 0; j < Frames; j++) sum[j] += clip[p + j];
                     active[i].Position += Frames;

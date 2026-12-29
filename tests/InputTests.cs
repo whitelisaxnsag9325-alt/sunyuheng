@@ -351,6 +351,56 @@ namespace Bwaa
             }
             finally { File.Delete(file); }
         }
+        static void Carry()
+        {
+            foreach(int hz in new[]{30,60,90,120,240})
+            {
+                float dt=1f/hz;
+                var motion=new CarryMotion();
+                int pickups=0,landings=0;
+                float peak=0,undershoot=0,fast=-1;
+                for(int i=0;i<2*hz;i++)
+                {
+                    double t=i/(double)hz;
+                    if(t<1) {
+                        if(motion.Move(t,(t<.5?2:-2)*dt,2*dt))pickups++;
+                    } else if(i==hz) motion.Release(t);
+                    float sound=motion.Tick(t,dt);
+                    if(sound>=0) {
+                        Check(t>=1.092 && t<1.092+dt && motion.Height==0,"sound on first grounded frame");
+                        landings++; fast=sound;
+                    }
+                    if(i==hz/3) Check(motion.Swing>.65 && motion.Ears>.65 && motion.Height==1,"rightward drag");
+                    if(i==hz/2) Check(motion.Swing>0 && motion.Ears>motion.Swing,"ears trail a reversal");
+                    if(i==hz-1) Check(motion.Swing<-.65 && motion.Bob>.65,"reversed drag and vertical lag");
+                    peak=Math.Max(peak,motion.Impact);
+                    undershoot=Math.Min(undershoot,motion.Impact);
+                }
+                Check(pickups==1 && landings==1 && peak>.72 && undershoot<-.12,"one pick-up, one cushioned landing");
+                Check(!motion.Active && motion.Height==0 && motion.Swing==0 && motion.Ears==0 &&
+                      motion.Bob==0 && motion.Impact==0,"carry rests without residual motion");
+                motion.Move(2,.01f,0);
+                motion.Release(2);
+                motion.Release(2.001);
+                motion.Tick(2.08,dt);
+                Check(!motion.Held && motion.Height>.8f,"sub-frame flick still lifts");
+                float soft=motion.Tick(2.18,dt);
+                Check(soft>=0 && soft<fast && motion.Tick(2.19,dt)<0,"gentler flick, no duplicate landing");
+                motion.Move(2.3,0,0);
+                motion.Release(2.38);
+                motion.Tick(2.42,dt);
+                float previous=motion.Height;
+                Check(motion.Move(2.42,0,0) && motion.Tick(2.42,0)<0 && Math.Abs(previous-motion.Height)<.001 &&
+                      motion.Tick(2.50,dt)<0 && motion.Held,"re-grab interrupts fall continuously and silently");
+                motion.Release(2.6);
+                motion.Cancel();
+                Check(!motion.Active && motion.Tick(2.75,dt)<0,"cancel clears pending contact");
+                motion.Move(3,0,0);
+                motion.Release(3.5);
+                Check(motion.Tick(3.60,dt)==0 && motion.Tick(3.64,dt)<0 && motion.Impact>.7f,
+                      "still release gets exactly one softest sound and keeps its rebound");
+            }
+        }
         static void Cycles()
         {
             foreach (int rate in new[] { 30, 120 })
@@ -398,6 +448,7 @@ namespace Bwaa
                 new InputTests().MovingMouse(false);
                 new InputTests().MovingMouse(true);
                 new InputTests().Interaction();
+                Carry();
                 Cycles();
                 Console.WriteLine("Passed {0} offline input and animation checks.", passed);
                 return 0;

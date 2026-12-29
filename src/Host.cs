@@ -169,7 +169,7 @@ namespace Bwaa
         SizeWheel desktopWheel;
         Point? resizeAnchor;
         Font menuFont, titleFont;
-        bool listening, linked = true, pass, stopped, arrange, pressing, dragging, aimed, idle;
+        bool listening, linked = true, pass, stopped, arrange, pressing, aimed, idle;
         int logicalSize = 320, side, viewIndex = Scene.DefaultView;
         Point origin, previous, press, grab, tap;
         int grabbedSize;
@@ -322,7 +322,7 @@ namespace Bwaa
             var title = menu.Items.Add("疯狂的兔子", petIcon.ToBitmap());
             title.Font = titleFont;
             title.ForeColor = Color.FromArgb(34, 100, 159);
-            title.ToolTipText = "左键拖动，双击互动，滚轮缩放";
+            title.ToolTipText = "按住左键拖动提起，松开放下，双击互动，滚轮缩放";
             menu.Items.Add(new ToolStripSeparator());
             var sync = new ToolStripMenuItem("键鼠联动", null, delegate { linked = !linked; SyncInput(); });
             menu.Items.Add(sync);
@@ -410,7 +410,7 @@ namespace Bwaa
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         bool PetWheelTarget(Point p)
         {
-            return Visible && !pressing && !dragging && menu != null && !menu.Visible &&
+            return Visible && !pressing && menu != null && !menu.Visible &&
                    time.Elapsed.TotalSeconds >= muteUntil && Hit(p) && WindowFromPoint(p) == Handle;
         }
         void Zoom(Point p, int delta)
@@ -431,21 +431,34 @@ namespace Bwaa
         }
         void Drag(Point p)
         {
-            if (!dragging && Math.Abs(p.X - press.X) <= 4 && Math.Abs(p.Y - press.Y) <= 4) return;
-            dragging = true;
+            if (!pose.Carry.Held && Math.Abs(p.X - press.X) <= 4 && Math.Abs(p.Y - press.Y) <= 4) return;
+            Point old = origin;
+            int oldSize = side;
             Rectangle area = Screen.FromPoint(p).WorkingArea;
             Fit(area);
             origin = new Point(p.X - grab.X * side / grabbedSize, p.Y - grab.Y * side / grabbedSize);
             Clamp(area);
+            // Clamped travel drives the swing. A monitor/DPI jump is not a throw.
+            float dx = (origin.X - old.X) / (float)side, dy = (origin.Y - old.Y) / (float)side;
+            if (oldSize != side || Math.Abs(dx) > .6f || Math.Abs(dy) > .6f) dx = dy = 0;
+            pose.CarryBy(time.Elapsed.TotalSeconds, dx, dy);
         }
         void FinishPress(bool allowTap)
         {
-            if (!pressing) return;
             Point p;
-            if (allowTap && Native.GetCursorPos(out p)) Drag(p);
-            double t = time.Elapsed.TotalSeconds;
+            if (pressing && allowTap && Native.GetCursorPos(out p)) Drag(p);
+            EndPress(allowTap, time.Elapsed.TotalSeconds);
+        }
+        void EndPress(bool allowTap, double t)
+        {
+            if (!allowTap) pose.Carry.Cancel();
+            if (!pressing) return;
             Size slop = SystemInformation.DoubleClickSize;
-            if (!allowTap || dragging) tapTime = -5;
+            if (!allowTap || pose.Carry.Held)
+            {
+                if (allowTap) pose.Carry.Release(t);
+                tapTime = -5;
+            }
             else if ((t - tapTime) * 1000 <= SystemInformation.DoubleClickTime &&
                      Math.Abs(tap.X - press.X) <= slop.Width && Math.Abs(tap.Y - press.Y) <= slop.Height)
             {
@@ -453,7 +466,8 @@ namespace Bwaa
                 tapTime = -5;
             }
             else { tap = press; tapTime = t; }
-            pressing = dragging = Capture = false;
+            pressing = false;
+            Capture = false;
         }
 
         void Raw(IntPtr packet)
@@ -558,6 +572,9 @@ namespace Bwaa
                     case 0x201:
                     case 0x203: if (clock != null) StartPress(); return;
                     case 0x202: FinishPress(true); return;
+                    case 0x1f: // WM_CANCELMODE, for example a system dialog
+                        if (pressing) FinishPress(false);
+                        break;
                     case 0x20a: // WM_MOUSEWHEEL, signed screen coordinates and signed delta
                         int packed = unchecked((int)m.LParam.ToInt64());
                         int wheel = unchecked((int)m.WParam.ToInt64());

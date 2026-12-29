@@ -14,8 +14,13 @@ try {
     }
     & .\build.ps1 -Test
     $version = [version](Get-Item -LiteralPath bin\Bwaa.exe).VersionInfo.FileVersion
-    if ($version.Build -ne 0 -or $version.Revision -lt 0) { throw 'Expected major.minor.0.revision' }
-    $semver = "$($version.Major).$($version.Minor).$($version.Revision)"
+    # Decimal carry in the four-part app version. The old 1.0.0.12 installer
+    # was already 1.0.12, so 1.0.1.3 must upgrade it to 1.0.13.
+    if ($version.Minor -gt 9 -or $version.Build -notin (0..9) -or $version.Revision -notin (0..9)) {
+        throw 'Expected major.minor.build.revision with single decimal digits after the major.'
+    }
+    $semver = "$($version.Major).$($version.Minor).$(10 * $version.Build + $version.Revision)"
+    if ([version]$semver -le [version]'1.0.12') { throw 'Package must supersede the legacy releases.' }
     $tools = & .\scripts\Resolve-Vpk.ps1
     $env:DOTNET_CLI_HOME = Join-Path $PWD 'bin\tools\home'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'

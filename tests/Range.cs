@@ -47,6 +47,21 @@ namespace Bwaa {
              var p=new Pose();p.Tick(0);p.Key(vk,true);
              for(int j=1;j<=26;j++){p.Tick(j/120.0);if(j==24)Check(s,b,p,"key"+k.ToString("D2"),true);}
           }
+          // Reverse direction at full speed. Combine lift and touchdown with
+          // the tallest poses and far reaches, at every production viewpoint.
+          foreach(int d in new[]{-1,1}){
+             var p=new Pose();p.Tick(0);p.Aim(0,0);p.Aim(d,-1);
+             for(int j=1;j<=240;j++){
+               double t=j/120.0;
+               if(j==25)p.Surprise();
+               if(j==68)p.Key(27,true);
+               if(j==97)p.Key(27,false);
+               if(j<=128)p.CarryBy(t,(j>62?-d:d)*.034f,(j>88?-d:d)*.027f);
+               if(j==129)p.Carry.Release(t);
+               p.Tick(t);
+               if(j%2==0)Check(s,b,p,"carry"+d+"_"+j,j==40||j==84||j==146);
+             }
+          }
           if(clipCount!=0) throw new InvalidOperationException("Clipped frames: "+clipCount);
           Console.WriteLine("frames="+count+" clipped="+clipCount+" y="+minY+"..."+maxY+" @"+which);
         }

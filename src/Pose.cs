@@ -8,6 +8,7 @@ namespace Bwaa
     internal sealed class Pose
     {
         internal readonly Acting Expression=new Acting();
+        internal readonly CarryMotion Carry=new CarryMotion();
         internal Feedback Feedback;
         bool demoEvent;
         internal readonly float[] Keys = new float[Desk.Count];
@@ -35,7 +36,7 @@ namespace Bwaa
         internal V MousePos, HandL, HandR, LeftGoal;
         internal float ContactL=1, ContactR=1, HitL, HitR, Rolling;
         internal float Left, Right, Middle, Scroll, Breath, Bang, Joy, Flare, Blink, LidBias, Lean, Nod, Sway, Grip, Ear, LookX, LookY, Time;
-        internal bool Busy { get { return demo || now < activeTo || now < surprised + 1.45
+        internal bool Busy { get { return Carry.Active || demo || now < activeTo || now < surprised + 1.45
                                      || now < left.End || now < right.End; } }
         int buttons, step;
         float x,y, sx,sy, speed, wheel, energy, flick, shock;
@@ -137,6 +138,11 @@ namespace Bwaa
         internal void Surprise(){
             if (now-surprised<.98)return;
             surprised=now;settle=-10;activeTo=now+1.55;
+        }
+        internal void CarryBy(double t,float dx,float dy){
+            if(!Carry.Move(t,dx,dy))return;
+            ResumeWork();
+            if(Feedback!=null)Feedback.Lift();
         }
         internal void Demo(){ResetInput();origin=now;demo=true;step=0;}
         // Synthetic gestures are sent to the local rig only, never to Windows.
@@ -336,6 +342,8 @@ namespace Bwaa
             float dt=(float)Math.Max(0,Math.Min(.08,time-now));
             double previous=now;
             now=time; // All shader and expression frequencies are multiples of .01 rad/s.
+            float contact=Carry.Tick(now,dt);
+            if(contact>=0 && Feedback!=null)Feedback.Land(contact);
             Time=(float)(time%(200*Math.PI));
             if(demo) {
                 demoEvent=true;

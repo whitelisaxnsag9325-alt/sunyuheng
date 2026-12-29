@@ -99,6 +99,14 @@ namespace Bwaa
             if((edges&1)!=0) Audio.Button(false,(after&1)!=0);
             if((edges&2)!=0) Audio.Button(true,(after&2)!=0);
         }
+        internal void Lift()
+        {
+            if(Audio!=null && Options.Sound) Audio.Lift();
+        }
+        internal void Land(float strength)
+        {
+            if(Audio!=null && Options.Sound) Audio.Land(strength);
+        }
         internal void Clear()
         {
             Hints.Clear(true,true);

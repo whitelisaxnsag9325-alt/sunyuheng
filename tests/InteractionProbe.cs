@@ -34,6 +34,7 @@ namespace Bwaa
         long next;
         int checks, ticks, active;
         bool success;
+        double peakHeight, peakImpact;
         FieldInfo Field(string name) { return typeof(PetWindow).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic); }
         T Get<T>(string name) { return (T)Field(name).GetValue(window); }
         Surface Surface { get { return Get<Surface>("surface"); } }
@@ -56,7 +57,11 @@ namespace Bwaa
                 m.Result=DefWindowProcW(hwnd,m.Msg,m.WParam,m.LParam);
                 return true;
             }
-            if(m.Msg==FrameClock.Tick && window.Visible) { ticks++; if(p.Busy) active++; }
+            if(m.Msg==FrameClock.Tick && window.Visible) {
+                ticks++; if(p.Busy) active++;
+                peakHeight=Math.Max(peakHeight,p.Carry.Height);
+                peakImpact=Math.Max(peakImpact,p.Carry.Impact);
+            }
             return false;
         }
         bool Registered()
@@ -250,6 +255,51 @@ namespace Bwaa
             return anchor;
         }
 
+        // Seed the same grab offset as StartPress without acquiring capture.
+        // Always release or cancel before yielding to the real desktop loop.
+        Point BeginGrab()
+        {
+            int side=Get<int>("side");
+            Point origin=Get<Point>("origin"), grab=new Point(side*43/100,side/2);
+            Point press=new Point(origin.X+grab.X,origin.Y+grab.Y);
+            Field("press").SetValue(window,press);
+            Field("grab").SetValue(window,grab);
+            Field("grabbedSize").SetValue(window,side);
+            Field("pressing").SetValue(window,true);
+            return press;
+        }
+        void Gesture(string name,params object[] args)
+        {
+            typeof(PetWindow).GetMethod(name,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(window,args);
+        }
+        Point QuickDrop()
+        {
+            Point origin=Get<Point>("origin"), press=BeginGrab();
+            var time=Get<Stopwatch>("time");
+            Gesture("Drag",new Point(press.X+4,press.Y-4));
+            Check(!p.Carry.Held && !p.Carry.Active && Get<Point>("origin")==origin,
+                  "four pixels on either axis remain a tap");
+            Gesture("EndPress",true,time.Elapsed.TotalSeconds);
+            Check(Get<double>("tapTime")>=0 && !p.Carry.Active,"small motion releases as a single tap");
+
+            press=BeginGrab();
+            Gesture("Drag",new Point(press.X-5,press.Y));
+            Check(p.Carry.Active && p.Carry.Held,"fifth pixel starts the carry");
+            Rectangle area=Screen.FromPoint(press).WorkingArea;
+            Gesture("Drag",area.Location);
+            Check(Get<Point>("origin")==area.Location,"grab respects the working-area corner");
+            int side=Get<int>("side");
+            var grab=Get<Point>("grab");
+            var target=new Point(Math.Max(area.Left,origin.X-74),Math.Max(area.Top,origin.Y-37));
+            Gesture("Drag",new Point(target.X+grab.X,target.Y+grab.Y));
+            peakHeight=peakImpact=0;
+            Gesture("EndPress",true,time.Elapsed.TotalSeconds);
+            Check(!Get<bool>("pressing") && p.Carry.Active && !p.Carry.Held &&
+                  Get<double>("tapTime")<0 && Get<int>("side")==side && Get<Point>("origin")==target,
+                  "same-frame drag ends on the final grab anchor and cancels double-click");
+            return target;
+        }
+
         // Each yield lets the production render loop run for the indicated number of ms.
         IEnumerator<int> Exercise()
         {
@@ -362,8 +412,27 @@ namespace Bwaa
             Check(views[0].Text.StartsWith("0°") && Selected(views,0) && MatchesView(0) &&
                   p.Keys.Max()<.06f,"front view and switch release");
             Save("11-front");
+            Point dropped=QuickDrop();
+            yield return 310;
+            Check(peakHeight>.5 && peakHeight<=1 && peakImpact>0 && p.Joy<.01 && !p.Carry.Held,
+                  "quick drop produces a visible lift and impact without a double-click gesture");
+            Check(GetWindowRect(hwnd,out r) && r.left==dropped.X && r.top==dropped.Y &&
+                  Get<Point>("origin")==dropped,"published window stays at the drop point");
+            yield return 620;
+            Check(!p.Carry.Active && Math.Abs(p.Carry.Height)<.001 && Math.Abs(p.Carry.Impact)<.001 &&
+                  Get<Point>("origin")==dropped,"carry and rebound settle without drifting");
+            Point aborted=BeginGrab();
+            Gesture("Drag",new Point(aborted.X,aborted.Y-12));
+            Check(p.Carry.Held,"vertical movement also lifts the pet");
+            Gesture("FinishPress",false);
+            Check(!p.Carry.Active && !p.Carry.Held && !Get<bool>("pressing") &&
+                  Get<double>("tapTime")<0,"cancel suppresses both drop and tap");
+            Point hiding=BeginGrab();
+            Gesture("Drag",new Point(hiding.X-12,hiding.Y));
             hide.PerformClick(); yield return 145;
             Check(!window.Visible && !Registered(),"hide and release input");
+            Check(!Get<bool>("pressing") && !p.Carry.Held &&
+                  !p.Carry.Active && p.Carry.Impact==0,"hide cancels an unfinished carry");
             PetWheel(anchor,120);
             Check(slider.Percent==120,"hidden window ignores pending wheel");
             Check(!Hints.Visible && Labels.KeyText==null,"hide clears popup and key state");
