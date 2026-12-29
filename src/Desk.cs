@@ -15,6 +15,7 @@ namespace Bwaa
         const float MatTop = 380.35f, SeatTop = 405.35f;
         static readonly V[] pos = new V[Count];
         static readonly float[] width = new float[Count];
+        static readonly int[] hand = new int[Count];
         static readonly int[] codes = {
             27,'1','2','3','4','5','6','7','8','9','0',189,187,8,
             9,'Q','W','E','R','T','Y','U','I','O','P',219,221,220,
@@ -42,6 +43,9 @@ namespace Bwaa
                         case 32: units = 5.5f; break;
                     }
                     width[at] = Pitch * units;
+                    // The staggered rows split after 5, T, G and B. The board
+                    // is off-centre to leave room for the mouse.
+                    hand[at] = i < (row == 4 ? 3 : 6) ? 0 : 1;
                     // In the rabbit's frame +X is its right, +Z is forward.
                     // Number keys are furthest away, space is closest.
                     pos[at] = new V(edge + width[at] * .5f, 350, Cz + Step * (2 - row));
@@ -60,7 +64,7 @@ namespace Bwaa
                 case 16: vk = 160; break;
                 case 17: vk = 162; break;
                 case 18: vk = 164; break;
-                case 92: vk = 91; break;
+                case 92: vk = 93; break; // Right Win shares the right menu position.
                 case 33: vk = 38; break;
                 case 34: vk = 40; break;
                 case 35: vk = 39; break;
@@ -77,6 +81,14 @@ namespace Bwaa
             return k < 0 ? 60 : k;
         }
         internal static V KeyPos(int index) { return pos[index]; }
+        internal static int KeyHand(int index) { return hand[index]; }
+        internal static V Landing(int index, int side)
+        {
+            V at = pos[index];
+            // Press the long space bar with the near thumb, inside its rim.
+            if (codes[index] == 32) at.X += (side == 0 ? -.32f : .32f) * width[index];
+            return at;
+        }
 
         readonly Gpu gpu;
         readonly int board, shadow, spill, mouse, left, right, roller, indicator, rimLight;

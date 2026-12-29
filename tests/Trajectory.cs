@@ -15,7 +15,10 @@ internal class Trajectory {
     void Tick(){
         V l=p.HandL,r=p.HandR;
         frame++;p.Tick(now);
-        float gap=p.HandR.X-p.HandL.X;
+        V delta=p.HandR-p.HandL;
+        float dz=delta.Z*Scene.DeskDepth/Scene.DeskScale;
+        float gap=(float)Math.Sqrt(delta.X*delta.X+dz*dz);
+        if(delta.X<23.999f)throw new InvalidOperationException("Crossed wrists");
         float step=Math.Max(V.Distance(l,p.HandL),V.Distance(r,p.HandR));
         if(step>maxStep){maxStep=step;maxStamp=now;}
         minGap=Math.Min(minGap,gap);
@@ -41,8 +44,9 @@ internal class Trajectory {
             for(int j=0;j<rate*.33;j++){
                 Tick();
                 if(p.Keys[key]>.002){
-                    V expected=Desk.KeyPos(key)+V.UnitY*(p.Keys[key]*Desk.Travel);
-                    float dist=Math.Min(V.Distance(p.HandL+pad,expected),V.Distance(p.HandR+pad,expected));
+                    int side=p.HandFor(key);
+                    V expected=Desk.Landing(key,side)+V.UnitY*(p.Keys[key]*Desk.Travel);
+                    float dist=V.Distance((side==0?p.HandL:p.HandR)+pad,expected);
                     if(dist>maxKeyError){maxKeyError=dist;maxKey=vk;maxSigned=(float)now;}
                     contacts++;
                     if(!down&&p.Keys[key]>.9f){down=true;maxTime=Math.Max(maxTime,now);impacts++;}
@@ -64,21 +68,22 @@ internal class Trajectory {
         for(int j=0;j<rate*5;j++){
             if(cursor<vk.Length && now>=cursor*.129){
                 int code=vk[cursor++];int k=Desk.KeyIndex(code);
-                vkBySide[Desk.KeyPos(k).X<Pose.Split?0:1]=k;
                 p.Key(code,true);p.Key(code,false);
+                vkBySide[p.HandFor(k)]=k;
             }
             Tick();
             for(int side=0;side<2;side++) {
                 int k=vkBySide[side];if(k<0 || p.Keys[k]<.98)continue;
                 V h=side==0?p.HandL:p.HandR;
                 if((side==0?p.ContactL:p.ContactR)<.99)continue;
-                V expected=Desk.KeyPos(k)+V.UnitY*(p.Keys[k]*Desk.Travel);
+                V expected=Desk.Landing(k,side)+V.UnitY*(p.Keys[k]*Desk.Travel);
                 float err=V.Distance(h+pad,expected);
                 if(err>maxSeatError){maxSeatError=err;}
                 seats++;
             }
         }
         Emit("repeated");
+        if(seats==0 || maxSeatError>.001f)throw new InvalidOperationException("Repeated key contact failed at "+rate+" Hz");
         Console.WriteLine("samples={0}, max seated error={1:F5}",seats,maxSeatError);seats=0;maxSeatError=0;
     }
     void Mouse() {

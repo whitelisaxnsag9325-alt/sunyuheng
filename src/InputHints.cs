@@ -139,38 +139,43 @@ namespace Bwaa
             return (float)(x*x*(3-2*x));
         }
 
-        // Same attack, overshoot, settle and fade as Huibao. Anchors stay in
-        // the open space beside the headphones, away from eyes and fingers.
-        static void Pop(Graphics g,HintSprite sprite,float x,double age,double remaining,float pulse)
+        // Put each label beside the hand doing the work. Facing the rabbit
+        // reverses left and right. Treat the two exact profiles consistently.
+        internal static float Anchor(int hand,int view)
+        {
+            float degrees=Scene.ViewDegrees(view);
+            bool back=degrees>90 && degrees<270;
+            return (hand==0)^back ? 270 : 50;
+        }
+        static void Pop(Graphics g,HintSprite sprite,float x,float baseline,double age,double remaining)
         {
             float rise=Smooth(age/.091), settle=Smooth((age-.091)/.068);
             float exit=Smooth(1-remaining/.19);
             float opacity=(.52f+.48f*Smooth(age/.045))*(1-exit);
             float scale=.78f+.28f*rise-.06f*settle-.07f*exit;
-            float y=129-30*rise+4*settle-16*exit+pulse;
+            float y=baseline+12-14*rise+2*settle-7*exit;
             float edge=sprite.HalfWidth*scale;
             x=Math.Max(edge,Math.Min(320-edge,x));
             sprite.Paint(g,x,y,scale,opacity);
         }
         internal void Draw(Graphics g,double t,Pose pose,int view,HintArt art)
         {
-            float cos=(float)Math.Cos(Scene.Orbit(view));
-            bool front=cos>=0;
             if(current!=0)
             {
-                var key=Desk.KeyPos(Desk.KeyIndex(current));
-                float x=(front ? 267 : 53)-(key.X+32)*.065f*cos;
+                float x=Anchor(pose.HandFor(Desk.KeyIndex(current)),view);
                 art.Key.Set(Names[current],0,current>=37 && current<=40 ? current : 0);
-                Pop(g,art.Key,x,t-keyIn,keyUntil-t,0);
+                Pop(g,art.Key,x,94,t-keyIn,keyUntil-t);
             }
             if(buttons==0 && Direction==0) return;
-            float mx=(front ? 40 : 280)-(pose.MousePos.X-148)*.09f*cos;
+            // A separate lower lane keeps a right-hand key and mouse visible
+            // together without moving either sticker when the other expires.
+            float mx=Anchor(1,view);
             double a=t-wheelAt;
             float pulse=2.6f*Smooth(a/.024)*(1-Smooth((a-.036)/.074));
             int arrow=Direction==-2?37:Direction==2?39:Direction==1?38:Direction==-1?40:0;
             art.Mouse.Set(Buttons[buttons],arrow==0 ? buttons : 4,arrow);
-            Pop(g,art.Mouse,mx,t-mouseIn,held!=0 ? double.PositiveInfinity : mouseUntil-t,
-                Math.Abs(Direction)==1 ? -Direction*pulse : 0);
+            float y=174+(Math.Abs(Direction)==1 ? -Direction*pulse : 0);
+            Pop(g,art.Mouse,mx,y,t-mouseIn,held!=0 ? double.PositiveInfinity : mouseUntil-t);
         }
     }
 
@@ -334,7 +339,7 @@ namespace Bwaa
     {
         readonly HintArt art=new HintArt();
         internal Surface Band { get; private set; }
-        internal const int TopEdge=42, HeightUnits=133;
+        internal const int TopEdge=36, HeightUnits=186;
         internal HintLayer()
         {
             FormBorderStyle=FormBorderStyle.None;

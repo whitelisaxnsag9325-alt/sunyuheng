@@ -133,6 +133,122 @@ namespace Bwaa
             var hand=right ? p.HandR : p.HandL;
             return Math.Abs(pos.X-hand.X)<11 && Math.Abs(pos.Z-hand.Z)<10;
         }
+        // Exercise the pet's WndProc directly. No system events or real mouse movement.
+        void PetWheel(Point pt,int delta,int flags=0)
+        {
+            var msg=Message.Create(hwnd,0x20a,new IntPtr((delta<<16)|flags),
+                                   new IntPtr((pt.Y<<16)|(pt.X&65535)));
+            typeof(PetWindow).GetMethod("WndProc",BindingFlags.Instance|BindingFlags.NonPublic)
+                .Invoke(window,new object[]{msg});
+        }
+        bool WheelUi(Point pt,int flags=0x400)
+        {
+            return (bool)typeof(PetWindow).GetMethod("MouseUi",BindingFlags.Instance|BindingFlags.NonPublic)
+                .Invoke(window,new object[]{flags,120,pt});
+        }
+        void SliderMouse(SizeControl slider,string method,MouseButtons buttons,int x)
+        {
+            typeof(SizeControl).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic)
+                .Invoke(slider,new object[]{new MouseEventArgs(buttons,0,x,slider.Height/2,0)});
+        }
+        void DrawMenu(ToolStripDropDown menu, ToolStripDropDown sizes)
+        {
+            Rectangle both=Rectangle.Union(menu.Bounds,sizes.Bounds);
+            using(var bitmap=new Bitmap(both.Width,both.Height))
+            {
+                foreach(var level in new[]{menu,sizes})
+                    level.DrawToBitmap(bitmap,new Rectangle(level.Left-both.Left,level.Top-both.Top,level.Width,level.Height));
+                bitmap.Save(Path.Combine(output,"size-menu.png"),ImageFormat.Png);
+            }
+        }
+        void MenuSizing(SizeControl slider)
+        {
+            var menu=Get<ContextMenuStrip>("menu");
+            var sizes=Item("大小");
+            menu.Show(window,new Point(20,20));
+            sizes.ShowDropDown();
+            try
+            {
+                Check(slider.Visible && slider.Width>=180 && slider.Height>=64 &&
+                      slider.Percent==100 && slider.AccessibleName.Contains("100%"),"size slider shows current percentage");
+                int x=slider.Width/2;
+                SliderMouse(slider,"OnMouseDown",MouseButtons.Left,0);
+                Check(slider.Percent==70 && Get<int>("logicalSize")==224,"slider low limit");
+                SliderMouse(slider,"OnMouseMove",MouseButtons.Left,slider.Width);
+                Check(slider.Percent==200 && Get<int>("logicalSize")==640,"drag to upper limit");
+                SliderMouse(slider,"OnMouseMove",MouseButtons.Left,x);
+                SliderMouse(slider,"OnMouseUp",MouseButtons.Left,x);
+                Check(slider.Percent==135 && Get<int>("logicalSize")==432,"continuous slider midpoint");
+                var at=slider.PointToScreen(new Point(x,slider.Height/2));
+                var msg=Message.Create(slider.Handle,0x20a,new IntPtr(-240<<16),new IntPtr((at.Y<<16)|(at.X&65535)));
+                typeof(SizeControl).GetMethod("WndProc",BindingFlags.Instance|BindingFlags.NonPublic)
+                    .Invoke(slider,new object[]{msg});
+                Check(slider.Percent==125 && slider.AccessibleName.Contains("125%") &&
+                      !Registered(),"slider wheel with input linkage disabled");
+                Check(menu.Visible && sizes.DropDown.Visible && slider.Parent==sizes.DropDown &&
+                      sizes.DropDown.ClientRectangle.Contains(slider.Bounds) &&
+                      !slider.Bounds.IntersectsWith(sizes.DropDownItems[1].Bounds),
+                      "open slider and reset fit the submenu after adjusting");
+                DrawMenu(menu,sizes.DropDown);
+                using(var bitmap=new Bitmap(slider.Width,slider.Height))
+                {
+                    slider.DrawToBitmap(bitmap,new Rectangle(Point.Empty,slider.Size));
+                    bitmap.Save(Path.Combine(output,"size-control.png"),ImageFormat.Png);
+                }
+            }
+            finally { menu.Close(); Field("muteUntil").SetValue(window,double.PositiveInfinity); }
+        }
+        Point WheelSizing(SizeControl slider)
+        {
+            Point corner=Get<Point>("origin"), anchor=new Point(corner.X+Surface.Width*55/100,corner.Y+Surface.Height/2);
+            int style=Native.GetWindowLongW(hwnd,-20);
+            Field("muteUntil").SetValue(window,0.0);
+            try
+            {
+                PetWheel(anchor,120);
+                Check(slider.Percent==125 && !WheelUi(anchor),"click-through suppresses resizing");
+                Field("pass").SetValue(window,false);
+                Native.SetWindowLongW(hwnd,-20,style & ~0x20);
+                PetWheel(corner,120);
+                PetWheel(anchor,120,1);
+                Field("pressing").SetValue(window,true);
+                PetWheel(anchor,120);
+                Field("pressing").SetValue(window,false);
+                Check(slider.Percent==125 && !WheelUi(corner),"transparent area, button and drag guards");
+                using(var cover=new ToolStripDropDown {AutoClose=false})
+                {
+                    cover.Items.Add("遮挡测试");
+                    cover.Show(new Point(anchor.X-10,anchor.Y-10));
+                    PetWheel(anchor,120);
+                    Check(cover.Bounds.Contains(anchor) && !WheelUi(anchor) && slider.Percent==125,
+                          "another topmost window over the pet blocks zoom");
+                    cover.Close();
+                }
+                var menu=Get<ContextMenuStrip>("menu");
+                menu.Show(new Point(corner.X-150,corner.Y));
+                PetWheel(anchor,120);
+                Check(menu.Visible && !menu.Bounds.Contains(anchor) && !WheelUi(anchor) && slider.Percent==125,
+                      "pet ignores wheels while the menu is open");
+                menu.Close();
+                Field("muteUntil").SetValue(window,0.0);
+                Check(WheelUi(anchor) && !WheelUi(anchor,0x800),"only vertical raw wheel over pet is reserved for zoom");
+                PetWheel(anchor,-30);
+                PetWheel(anchor,-60);
+                Check(slider.Percent==125,"precision wheel waits for one full detent");
+                PetWheel(anchor,-30);
+                Check(slider.Percent==120 && Get<int>("logicalSize")==384,"wheel decrements by five percent");
+                PetWheel(anchor,240);
+                Check(slider.Percent==130,"fast upward wheel applies both detents");
+                PetWheel(anchor,-240);
+            }
+            finally
+            {
+                Field("muteUntil").SetValue(window,double.PositiveInfinity);
+                Field("pass").SetValue(window,true);
+                Native.SetWindowLongW(hwnd,-20,style);
+            }
+            return anchor;
+        }
 
         // Each yield lets the production render loop run for the indicated number of ms.
         IEnumerator<int> Exercise()
@@ -213,7 +329,7 @@ namespace Bwaa
             Check(p.Grip<.08f && At('J',true) && p.Keys[Desk.KeyIndex('J')]>.9f,"return from mouse to keyboard");
             Check(Hints.Visible && Labels.Direction==-1 && Labels.KeyText=="J","two simultaneous hints");
             Save("07-return");
-            Key('J',false);
+            Key('J',false); yield return 430; // Let the normal return to the home row finish first.
             p.Surprise(); yield return 260;
             Check(p.Busy && p.Joy>.9f && p.ContactL==1 && p.ContactR==1,"double-click expression keeps both hands on desk");
             Save("08-surprise");
@@ -221,12 +337,20 @@ namespace Bwaa
             Check(p.Joy<.05 && At('K',true) && p.Keys[Desk.KeyIndex('K')]>.95,"resume typing interrupts gesture");
             Key('K',false); yield return 270;
             int before=Surface.Width;
-            Item("大小").DropDownItems.OfType<ToolStripMenuItem>().Single(i=>i.Text=="125%").PerformClick();
+            var slider=(SizeControl)Item("大小").DropDownItems.OfType<ToolStripControlHost>().Single().Control;
+            sync.PerformClick();
+            MenuSizing(slider);
+            sync.PerformClick();
             yield return 285;
             Rect r;
             Check(GetWindowRect(hwnd,out r) && Get<int>("logicalSize")==400 && Surface.Width>before &&
                   Surface.Width==r.right-r.left && Surface.Height==r.bottom-r.top,"resize surface and native window to 125%");
             Save("09-resize");
+            Point anchor=WheelSizing(slider);
+            yield return 155;
+            Point moved=Get<Point>("origin");
+            Check(slider.Percent==120 && Math.Abs(anchor.X-moved.X-Surface.Width*.55)<1.6 &&
+                  Math.Abs(anchor.Y-moved.Y-Surface.Height*.5)<1.6,"wheel preserves pointer anchor");
             Key('K',true); yield return 180;
             views[12].PerformClick(); yield return 120;
             Check(Hints.Visible && Hints.Band.Width==Surface.Width,"popup follows scale and view");
@@ -240,6 +364,8 @@ namespace Bwaa
             Save("11-front");
             hide.PerformClick(); yield return 145;
             Check(!window.Visible && !Registered(),"hide and release input");
+            PetWheel(anchor,120);
+            Check(slider.Percent==120,"hidden window ignores pending wheel");
             Check(!Hints.Visible && Labels.KeyText==null,"hide clears popup and key state");
             float paused=p.Time;
             views[15].PerformClick(); yield return 110;
@@ -252,11 +378,15 @@ namespace Bwaa
             Check(Selected(views,15) && MatchesView(15) && p.Time>paused,"restore at selected angle");
             views[16].PerformClick(); yield return 110;
             Check(Selected(views,16) && MatchesView(16),"new default angle after restore");
-            foreach(string size in new[]{"70%","150%","200%","100%"})
+            foreach(int pct in new[]{70,113,150,200,100})
             {
-                Item("大小").DropDownItems.OfType<ToolStripMenuItem>().Single(i=>i.Text==size).PerformClick();
+                if(pct==100) Item("大小").DropDownItems.OfType<ToolStripMenuItem>()
+                    .Single(i=>i.Text.Contains("恢复默认")).PerformClick();
+                else slider.Percent=pct;
+                string size=pct+"%";
                 Key('H',true); Mouse(4); yield return 180;
-                Check(Hints.Visible && Labels.KeyText=="H" && Labels.MouseText=="右键" &&
+                Check(slider.Percent==pct && Get<int>("logicalSize")== (320*pct+50)/100 &&
+                    Hints.Visible && Labels.KeyText=="H" && Labels.MouseText=="右键" &&
                     Hints.Band.Width==Surface.Width && GetWindowRect(Hints.Handle,out hintRect) &&
                     hintRect.right-hintRect.left==Surface.Width && hintRect.left==Get<Point>("origin").X,
                     "simultaneous key and button at "+size);

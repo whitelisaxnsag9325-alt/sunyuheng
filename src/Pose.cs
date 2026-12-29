@@ -20,12 +20,16 @@ namespace Bwaa
         readonly double[] tap = new double[3];
         readonly double[] click = new double[3];
         readonly float[] push = new float[3];
-        readonly int[] rest = { Desk.KeyIndex('4'), Desk.KeyIndex(8) };
+        // Keep each wrist in front of its own shoulder on the home row.
+        readonly int[] rest = { Desk.KeyIndex('D'), Desk.KeyIndex(222) }; // D and apostrophe
+        readonly int[] heldGoal = { -1, -1 };
+        readonly int[] order = new int[Desk.Count];
+        static readonly int Space = Desk.KeyIndex(32);
+        int nextOrder, spaceHand=1;
         readonly int[] target = new int[2];
         readonly double[] strike = { -10, -10 };
         readonly Flight left = new Flight(), right = new Flight();
         const int MouseSeat = -1;
-        internal const float Split = -20f;
         static readonly V Pad = new V(0,17,0);
         double rolled = -10, mousePress = -10;
         internal V MousePos, HandL, HandR;
@@ -81,18 +85,35 @@ namespace Bwaa
             }
             buttons=state;lastMove=now;activeTo=now+1.5;
         }
+        internal int HandFor(int key){return key==Space ? spaceHand : Desk.KeyHand(key);}
+        void Release(int k) {
+            if(--count[k]!=0)return;
+            order[k]=0;
+            int side=HandFor(k);
+            if(heldGoal[side]!=k)return;
+            // Only keys still physically held may reclaim a returning hand.
+            int newest=-1;
+            for(int i=0;i<order.Length;i++)
+                if(order[i]>0 && HandFor(i)==side && (newest<0 || order[i]>order[newest]))newest=i;
+            heldGoal[side]=newest;
+        }
         internal void Key(int vk,bool down){
             if(demo || vk<1 || vk>255 || held[vk]==down)return;
-            if(Feedback!=null) Feedback.Key(now,vk,down,demoEvent);
             int k=Desk.KeyIndex(vk);
+            if(down && k==Space) {
+                spaceHand=buttons!=0 || Grip>.2f || (heldGoal[1]>=0 && heldGoal[0]<0) ? 0 : 1;
+                int other=1-spaceHand;
+                if(target[other]==Space)target[other]=rest[other];
+            }
+            if(Feedback!=null) Feedback.Key(now,vk,down,demoEvent);
             held[vk]=down;
-            if(!down) {count[k]=Math.Max(0,count[k]-1);return;}
+            if(!down) {Release(k);return;}
             count[k]++;
             ResumeWork();
-            V at=Desk.KeyPos(k);
-            // Match the hands to the body centre. Never redirect a far-right
-            // key to the left arm just because the mouse button is held.
-            int hand=at.X < Split ? 0 : 1;
+            int hand=HandFor(k);
+            V at=Desk.Landing(k,hand);
+            order[k]=++nextOrder;
+            heldGoal[hand]=k;
             target[hand]=k;
             strike[hand]=now;
             impact[k]=now+KeyTime(hand,at-Pad);
@@ -104,6 +125,7 @@ namespace Bwaa
         internal void ResetInput(){
             if(Feedback!=null) Feedback.Clear();
             Array.Clear(held,0,held.Length);Array.Clear(count,0,count.Length);
+            Array.Clear(order,0,order.Length);nextOrder=0;heldGoal[0]=heldGoal[1]=-1;
             Array.Clear(until,0,until.Length);Array.Clear(tap,0,3);
             buttons=0;demo=false;firstAim=true;lastMove=rolled=mousePress=-10;surprised=-10;
             strike[0]=strike[1]=-10;energy=0;activeTo=now+.6;
@@ -190,7 +212,7 @@ namespace Bwaa
                     bool carry=goal==MouseSeat || key==MouseSeat;
                     float d=V.Distance(current,dest);
                     bool yielding=goal==key && stamp==beat;
-                    if(yielding)span=.049+.00024*d;
+                    if(yielding)span=End>previous ? End-previous : .049+.00024*d;
                     origin=current; tangent=velocity;
                     fromGrip=grip;fromContact=contact;fromHit=hit;fromLift=lift;
                     // A short lift clears the keys. Keep a rapid series of
@@ -220,8 +242,18 @@ namespace Bwaa
 
         int KeyboardGoal(int side) {
             int i=target[side];
-            if(now-strike[side]>.81 && count[i]==0)return rest[side];
-            return i;
+            if(now<until[i] || count[i]>0)return i;
+            if(heldGoal[side]>=0) {
+                target[side]=heldGoal[side];
+                return target[side];
+            }
+            return now-strike[side]>.46 ? rest[side] : i;
+        }
+        // Measure pad separation in the rendered desk plane. A row change
+        // already supplies some clearance. Keep wrists ordered even far apart.
+        static float Clearance(float dz) {
+            float z=dz*Scene.DeskDepth/Math.Abs(Scene.DeskScale);
+            return (float)Math.Sqrt(Math.Max(24*24,45*45-z*z));
         }
         V Plan(Flight path, int side,int key,float bias,V hand,double previous) {
             V dest;
@@ -233,7 +265,7 @@ namespace Bwaa
                 span=MouseTime();
             } else {
                 pressure=Keys[key];
-                dest=Desk.KeyPos(key)-Pad+new V(bias,Desk.Travel*pressure,0);
+                dest=Desk.Landing(key,side)-Pad+new V(bias,Desk.Travel*pressure,0);
                 if(key==target[side])stamp=strike[side];
                 span=stamp>previous-.002 ? impact[key]-previous : .132;
                 if(path.key==MouseSeat && stamp<previous-.002)span=.179;
@@ -251,10 +283,12 @@ namespace Bwaa
         void Hands(double previous,float dt) {
             // Double-click animates the face and ears only. A right-hand
             // keystroke briefly takes priority over an existing mouse hold.
-            bool keyStroke=mousePress<=strike[1] && now<strike[1]+.22 && now<impact[target[1]]+.18;
+            // A mouse-to-key reach can take longer than 110 ms. Protect
+            // actual touchdown from incidental motion, but honour a new click.
+            double protectUntil=Math.Max(strike[1]+.22, impact[target[1]]+.085);
+            bool keyStroke=mousePress<=strike[1] && strike[1]>=0 && now<protectUntil;
             bool grip=buttons!=0 ? !keyStroke :
-                       lastMove>strike[1] && now-lastMove<2.8 &&
-                       (now-strike[1]>.11 || now<tap[0] || now<tap[1] || now<tap[2]);
+                       !keyStroke && lastMove>strike[1] && now-lastMove<2.8;
             int l=KeyboardGoal(0);
             int r=grip ? MouseSeat : KeyboardGoal(1);
             float dxL=0,dxR=0;
@@ -262,13 +296,15 @@ namespace Bwaa
                 // Adjacent simultaneous switches are covered by the inward
                 // edges of the pads. For alternating strokes the resting
                 // hand yields so the striker can land on the switch centre.
-                float shortfall=Math.Max(0,45-(Desk.KeyPos(r).X-Desk.KeyPos(l).X));
-                float share=Math.Abs(strike[0]-strike[1])<.031 ? .5f : strike[0]>strike[1]?0:1;
+                V delta=Desk.Landing(r,1)-Desk.Landing(l,0);
+                float shortfall=Math.Max(0,Clearance(delta.Z)-delta.X);
+                bool loadL=count[l]>0 || now<until[l], loadR=count[r]>0 || now<until[r];
+                float share=loadL && loadR ? .5f : loadL ? 0 : loadR ? 1 : strike[0]>strike[1]?0:1;
                 dxL=-shortfall*share;dxR=shortfall*(1-share);
             }
             V a=Plan(left,0,l,dxL,HandL,previous);
             V b=Plan(right,1,r,dxR,HandR,previous);
-            float gap=45-(b.X-a.X);
+            float gap=Clearance(b.Z-a.Z)-(b.X-a.X);
             if(gap>0) {
                 float share=.5f+.5f*(right.contact-left.contact);
                 a.X-=gap*share;b.X+=gap*(1-share);

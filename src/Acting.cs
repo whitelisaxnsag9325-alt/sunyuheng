@@ -41,7 +41,7 @@ namespace Bwaa
             lag=F(lag,p.Lean,4.9f,dt);
             breath=F(breath,p.Breath,6,dt);
             Reach=F(Reach,p.Grip*(1-p.Joy),17,dt);
-            // Both resting palms are now on the far row. A resting arm
+            // Both resting palms are on the home row. A resting arm
             // supports a small lean without masking the active hand's reach.
             float reachL=Sat((p.HandL.Z-108)/54)*(.33f+.67f*Sat(p.HitL+p.Lift(-1)));
             float reachR=Sat((p.HandR.Z-108)/54)*(.33f+.67f*Sat(p.HitR+p.Lift(1)+p.Grip));

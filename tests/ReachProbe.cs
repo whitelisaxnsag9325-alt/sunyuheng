@@ -14,7 +14,9 @@ namespace Bwaa {
             return p;
         }
         static void Validate(Pose p,int tick){
-            Check(p.HandR.X-p.HandL.X>=44.999,"overlap@"+tick);
+            V delta=p.HandR-p.HandL;
+            float dz=delta.Z*Scene.DeskDepth/Scene.DeskScale;
+            Check(delta.X>=23.999 && delta.X*delta.X+dz*dz>=44.999*44.999,"overlap@"+tick);
             Check(!float.IsNaN(p.Lift(1))&&!float.IsNaN(p.Lift(-1)),"lift@"+tick);
             Check(p.ContactR>=0&&p.ContactR<=1&&p.ContactL>=0&&p.ContactL<=1,"contact@"+tick);
         }

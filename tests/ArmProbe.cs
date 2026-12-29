@@ -77,7 +77,7 @@ namespace Bwaa {
                 if(!keys.Add(k))continue;
                 var p=new Pose();p.Tick(0);p.Key(vk,true);
                 for(int i=1;i<=24;i++){p.Tick(i/120.0);Pair(p);}
-                int side=Desk.KeyPos(k).X<Pose.Split?-1:1;
+                int side=p.HandFor(k)==0?-1:1;
                 double length=Check(p,side);
                 maxSingle=Math.Max(length,maxSingle);
                 if(vk=='H'||vk=='J'||vk=='8'||vk==17)

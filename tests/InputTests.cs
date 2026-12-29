@@ -131,12 +131,97 @@ namespace Bwaa
             Check(pose.Right < .01 && pose.Middle < .01 && pose.Grip < .01, "Disable input");
         }
 
+        // Check the actual loaded pad, not just a lit switch or a nearby idle paw.
+        bool Touches(int vk, bool left, float tolerance = .001f)
+        {
+            int key = Desk.KeyIndex(vk);
+            var cap = Desk.KeyPos(key);
+            var hand = left ? pose.HandL : pose.HandR;
+            return pose.Keys[key] > .99 && (left ? pose.HitL : pose.HitR) > .99 &&
+                (left ? pose.ContactL : pose.ContactR) > .99 &&
+                Math.Abs(hand.X - cap.X) <= tolerance && Math.Abs(hand.Z - cap.Z) < .001 &&
+                Math.Abs(hand.Y + 17 - cap.Y - Desk.Travel * pose.Keys[key]) < .001;
+        }
+        static void KeyAssignments()
+        {
+            // Physical VK order and touch-typing boundaries are independent of the rig.
+            int[][] rows = {
+                new int[] { 27,'1','2','3','4','5', '6','7','8','9','0',189,187,8 },
+                new int[] { 9,'Q','W','E','R','T', 'Y','U','I','O','P',219,221,220 },
+                new int[] { 20,'A','S','D','F','G', 'H','J','K','L',186,222,13 },
+                new int[] { 160,'Z','X','C','V','B', 'N','M',188,190,191,161,38,46 },
+                new int[] { 162,91,164, 32,165,93,163,37,40,39 }
+            };
+            int index = 0;
+            for (int row = 0; row < rows.Length; row++)
+                for (int col = 0; col < rows[row].Length; col++, index++)
+                {
+                    int vk = rows[row][col];
+                    bool left = col < (row == 4 ? 3 : 6);
+                    var t = new InputTests();
+                    t.pose.Key(vk, true);
+                    t.Advance(36);
+                    Check(Desk.KeyIndex(vk) == index && t.Touches(vk, left, vk == 32 ? 47 : .001f)
+                          && (left ? t.pose.HitR : t.pose.HitL) < .01,
+                          "Single VK " + vk + " on " + (left ? "left" : "right") + " hand, cap " + index);
+                }
+            Check(index == 65 && index == Desk.Count, "Full physical keyboard coverage");
+
+            // Stagger the two presses in either order past the old 31 ms cutoff.
+            foreach (string pair in new[] { "56", "TY", "GH", "BN" })
+                foreach (int delay in new[] { 0, 4, -4, 12, -12 })
+                {
+                    var t = new InputTests();
+                    t.pose.Key(pair[delay < 0 ? 1 : 0], true);
+                    t.Advance(Math.Abs(delay));
+                    t.pose.Key(pair[delay < 0 ? 0 : 1], true);
+                    t.Advance(36);
+                    Check(t.Touches(pair[0], true, 15) && t.Touches(pair[1], false, 15)
+                          && t.pose.HandR.X - t.pose.HandL.X >= 42.9f,
+                          "Both palms on " + pair + ", delay " + delay);
+                }
+        }
+        void ResumeHeldKey(int held, int tap, bool left)
+        {
+            pose.Key(held, true); Advance(120);
+            Check(Touches(held, left), "Long hold VK " + held);
+            pose.Key(tap, true); pose.Key(tap, false);
+            bool hit = false;
+            for (int i = 0; i < 42; i++) // 350 ms including both flights
+            {
+                Advance(1);
+                hit |= Touches(tap, left);
+            }
+            Check(hit && Touches(held, left) && pose.Keys[Desk.KeyIndex(tap)] < .01,
+                  "Resume held VK " + held + " after tapping VK " + tap);
+        }
+        void MovingMouse(bool button)
+        {
+            pose.Aim(0, 0); pose.Aim(.8f, -.3f);
+            if (button) pose.Mouse(1, 0);
+            Advance();
+            Check(pose.Grip > .99, "Begin on mouse, button=" + button);
+            pose.Key(32, true); Advance(30);
+            Check(Touches(32, true, 47) && pose.Grip > .99, "Space with mouse, button=" + button);
+            pose.Key(32, false); Advance();
+            pose.Key('Y', true); pose.Key('Y', false);
+            bool hit = false;
+            for (int i = 0; i < 90; i++)
+            {
+                pose.Aim(.8f + .002f * (i % 2), -.3f);
+                Advance(1);
+                hit |= Touches('Y', false) && pose.Grip < .01;
+            }
+            Check(hit && pose.Grip > .99 && (!button || pose.Left > .99),
+                  "Right hand strikes Y and returns despite cursor motion, button=" + button);
+        }
+
         void Interaction()
         {
-            pose.Key('H', true); pose.Key('J', true); Advance(25);
+            pose.Key('G', true); pose.Key('H', true); Advance(25);
             Check(pose.HandR.X-pose.HandL.X>=42.9f, "Adjacent keys keep palms separate");
-            Check(pose.Keys[Desk.KeyIndex('H')]>.98 && pose.Keys[Desk.KeyIndex('J')]>.98, "Two held switches");
-            pose.Key('H', false);pose.Key('J', false);Advance(110);
+            Check(Touches('G', true, 15) && Touches('H', false, 15), "Two held switches");
+            pose.Key('G', false);pose.Key('H', false);Advance(110);
             pose.Surprise();Advance(28);
             Check(pose.Joy>.98 && pose.ContactL==1 && pose.ContactR==1, "Double click keeps palms seated");
             pose.Key('F',true); Advance(25);
@@ -204,6 +289,36 @@ namespace Bwaa
                 Check(hints.Visible(Now) && hints.KeyText=="A","built-in demo has an independent synthetic key");
             }
         }
+        static void HintPositions()
+        {
+            // Test the composited pixels, including exact profiles, a camera
+            // change while held, and keyboard + mouse in the same column.
+            using(var feedback=new Feedback(new InputOptions(),()=>(IntPtr)1,false))
+            using(var art=new HintArt())
+            using(var bitmap=new System.Drawing.Bitmap(320,320))
+            using(var g=System.Drawing.Graphics.FromImage(bitmap))
+            {
+                var p=new Pose{Feedback=feedback};
+                p.Tick(0);
+                foreach(int vk in new[]{(int)'A','L',32})
+                {
+                    p.ResetInput();
+                    p.Mouse(1,0);
+                    p.Key(vk,true);
+                    for(int view=0;view<Scene.ViewCount;view++)
+                    {
+                        bool rear=view>=5 && view<=11;
+                        int key=((vk=='L')^rear)?50:270;
+                        int mouse=rear?270:50;
+                        g.Clear(System.Drawing.Color.Transparent);
+                        feedback.Hints.Draw(g,.2,p,view,art);
+                        Check(bitmap.GetPixel(key,94).A>240 && bitmap.GetPixel(320-key,94).A==0 &&
+                              bitmap.GetPixel(mouse,174).A>240 && bitmap.GetPixel(mouse,136).A==0,
+                              "Separated hint anchors, VK "+vk+", view "+view);
+                    }
+                }
+            }
+        }
         static void Preferences()
         {
             var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".ini");
@@ -259,9 +374,15 @@ namespace Bwaa
                 new InputTests().MouseButtons();
                 new InputTests().HeldKeys();
                 new InputTests().Hints();
+                HintPositions();
                 Preferences();
                 HitTest();
                 new InputTests().Animation();
+                KeyAssignments();
+                new InputTests().ResumeHeldKey('A', 'G', true);
+                new InputTests().ResumeHeldKey('P', 'H', false);
+                new InputTests().MovingMouse(false);
+                new InputTests().MovingMouse(true);
                 new InputTests().Interaction();
                 Cycles();
                 Console.WriteLine("Passed {0} offline input and animation checks.", passed);

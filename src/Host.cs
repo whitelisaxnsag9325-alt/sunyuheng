@@ -165,6 +165,9 @@ namespace Bwaa
         Surface surface;
         NotifyIcon tray;
         ContextMenuStrip menu;
+        SizeControl sizeControl;
+        SizeWheel desktopWheel;
+        Point? resizeAnchor;
         Font menuFont, titleFont;
         bool listening, linked = true, pass, stopped, arrange, pressing, dragging, aimed, idle;
         int logicalSize = 320, side, viewIndex = Scene.DefaultView;
@@ -244,6 +247,7 @@ namespace Bwaa
         }
         void TogglePass()
         {
+            desktopWheel = new SizeWheel();
             int style = Native.GetWindowLongW(Handle, -20);
             Native.SetWindowLongW(Handle, -20, pass ? style & ~Transparent : style | Transparent);
             pass = (Native.GetWindowLongW(Handle, -20) & Transparent) != 0;
@@ -251,6 +255,7 @@ namespace Bwaa
         }
         void HidePet()
         {
+            desktopWheel = new SizeWheel();
             FinishPress(false);
             if(settings!=null) settings.Close();
             time.Stop();
@@ -317,7 +322,7 @@ namespace Bwaa
             var title = menu.Items.Add("疯狂的兔子", petIcon.ToBitmap());
             title.Font = titleFont;
             title.ForeColor = Color.FromArgb(34, 100, 159);
-            title.ToolTipText = "左键拖动，双击互动";
+            title.ToolTipText = "左键拖动，双击互动，滚轮缩放";
             menu.Items.Add(new ToolStripSeparator());
             var sync = new ToolStripMenuItem("键鼠联动", null, delegate { linked = !linked; SyncInput(); });
             menu.Items.Add(sync);
@@ -332,17 +337,16 @@ namespace Bwaa
             menu.Items.Add(mute);
             menu.Items.Add("播放演示", null, delegate { RestorePet(); pose.Demo(); });
             menu.Items.Add(ViewMenu());
-            var sizes = new ToolStripMenuItem("大小");
-            foreach (int value in new[] { 224, 320, 400, 480, 640 })
-            {
-                int pixels = value;
-                var item = new ToolStripMenuItem((pixels * 100 / 320) + "%", null, delegate {
-                    logicalSize = pixels;
-                    arrange = true;
-                });
-                sizes.DropDownItems.Add(item);
-                menu.Opening += delegate { item.Checked = logicalSize == pixels; };
-            }
+            var sizes = new ToolStripMenuItem("大小") { ToolTipText = "也可把鼠标移到兔子上滚动缩放" };
+            sizeControl = new SizeControl((logicalSize * 100 + 160) / 320, delegate(int percent) {
+                logicalSize = (320 * percent + 50) / 100;
+                resizeAnchor = null;
+                arrange = true;
+            });
+            var slider = new ToolStripControlHost(sizeControl) { Margin = Padding.Empty };
+            sizes.DropDownItems.Add(slider);
+            sizes.DropDownItems.Add("恢复默认大小（100%）", null, delegate { sizeControl.Percent = 100; });
+            sizes.DropDownOpening += delegate { sizeControl.SizeFor(Native.Dpi(Cursor.Position)); };
             menu.Items.Add(sizes);
             var through = new ToolStripMenuItem("鼠标穿透", null, delegate { TogglePass(); });
             menu.Items.Add(through);
@@ -353,6 +357,7 @@ namespace Bwaa
             menu.Items.Add("退出", null, delegate { Close(); });
             menu.Opening += delegate {
                 FinishPress(false);
+                desktopWheel = new SizeWheel();
                 sync.Checked = linked;
                 mute.Checked = feedback.Options.Mute;
                 through.Checked = pass;
@@ -381,10 +386,20 @@ namespace Bwaa
         }
         void Reflow()
         {
-            Point center = new Point(origin.X + side / 2, origin.Y + side / 2);
+            int old = side;
+            Point center = resizeAnchor ?? new Point(origin.X + side / 2, origin.Y + side / 2);
             Rectangle area = Screen.FromPoint(center).WorkingArea;
             Fit(area);
-            origin = new Point(center.X - side / 2, center.Y - side / 2);
+            if (resizeAnchor.HasValue)
+            {
+                // Keep the same spot on the pet below the pointer until the
+                // work-area boundary prevents further movement.
+                double scale = (double)side / old;
+                origin = new Point(center.X - (int)Math.Round((center.X - origin.X) * scale),
+                                   center.Y - (int)Math.Round((center.Y - origin.Y) * scale));
+                resizeAnchor = null;
+            }
+            else origin = new Point(center.X - side / 2, center.Y - side / 2);
             Clamp(area);
             arrange = aimed = false;
         }
@@ -392,9 +407,23 @@ namespace Bwaa
         {
             return !pass && surface != null && surface.Solid(p.X - origin.X, p.Y - origin.Y, 56);
         }
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+        bool PetWheelTarget(Point p)
+        {
+            return Visible && !pressing && !dragging && menu != null && !menu.Visible &&
+                   time.Elapsed.TotalSeconds >= muteUntil && Hit(p) && WindowFromPoint(p) == Handle;
+        }
+        void Zoom(Point p, int delta)
+        {
+            if (!PetWheelTarget(p)) { desktopWheel = new SizeWheel(); return; }
+            int before = logicalSize;
+            sizeControl.Percent += desktopWheel.Change(delta);
+            if (logicalSize != before) resizeAnchor = p;
+        }
         void StartPress()
         {
             if (pass || pressing || !Native.GetCursorPos(out press)) return;
+            desktopWheel = new SizeWheel();
             pressing = true;
             grab = new Point(press.X - origin.X, press.Y - origin.Y);
             grabbedSize = side;
@@ -449,10 +478,16 @@ namespace Bwaa
             else if (action != 0)
             {
                 Point p;
-                ui |= pressing || (Native.GetCursorPos(out p) &&
-                       ((settings!=null && settings.OverSettings(p)) || (delta==0 && Hit(p))));
-                switches.Mouse(action, delta, ui, t);
+                if (Native.GetCursorPos(out p)) ui |= MouseUi(action, delta, p);
+                switches.Mouse(action, delta, ui || pressing, t);
             }
+        }
+        bool MouseUi(int action, int delta, Point p)
+        {
+            // Raw Input also reports scrolling in other applications. Only
+            // a wheel message delivered to our own window may resize it.
+            return (settings != null && settings.OverSettings(p)) || (delta == 0 && Hit(p)) ||
+                   ((action & 0x400) != 0 && PetWheelTarget(p));
         }
         void Frame()
         {
@@ -523,6 +558,12 @@ namespace Bwaa
                     case 0x201:
                     case 0x203: if (clock != null) StartPress(); return;
                     case 0x202: FinishPress(true); return;
+                    case 0x20a: // WM_MOUSEWHEEL, signed screen coordinates and signed delta
+                        int packed = unchecked((int)m.LParam.ToInt64());
+                        int wheel = unchecked((int)m.WParam.ToInt64());
+                        if ((wheel & 0xffff) == 0)
+                            Zoom(new Point((short)packed, (short)(packed >> 16)), (short)(wheel >> 16));
+                        return;
                     case 0x204: return;
                     case 0x205:
                         if (!pass && menu != null && Native.GetCursorPos(out p))
