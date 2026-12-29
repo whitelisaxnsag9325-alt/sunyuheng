@@ -59,6 +59,7 @@ namespace Bwaa
             buttons = missing = 0;
             pose.ResetInput();
         }
+        internal bool Holding { get { return buttons!=0 || keys.Count!=0; } }
         bool HeldElsewhere(int vk)
         {
             for (int i = 0; i < keys.Count; i++) if (keys[i].Vk == vk) return true;
@@ -169,11 +170,11 @@ namespace Bwaa
         SizeWheel desktopWheel;
         Point? resizeAnchor;
         Font menuFont, titleFont;
-        bool listening, linked = true, pass, stopped, arrange, pressing, aimed, idle;
+        bool listening, linked = true, pass, stopped, arrange, pressing, aimed, idle, auxiliary;
         int logicalSize = 320, side, viewIndex = Scene.DefaultView;
         Point origin, previous, press, grab, tap;
         int grabbedSize;
-        double tapTime = -5, muteUntil;
+        double tapTime = -5, muteUntil, pressedAt;
 
         internal PetWindow() : this(InputOptions.Load(),null,true) {}
         internal PetWindow(InputOptions options, Func<IntPtr> focus, bool audio)
@@ -322,7 +323,7 @@ namespace Bwaa
             var title = menu.Items.Add("疯狂的兔子", petIcon.ToBitmap());
             title.Font = titleFont;
             title.ForeColor = Color.FromArgb(34, 100, 159);
-            title.ToolTipText = "按住左键拖动提起，松开放下，双击互动，滚轮缩放";
+            title.ToolTipText = "单击眨眼，双击欢呼，按住拖动，滚轮缩放";
             menu.Items.Add(new ToolStripSeparator());
             var sync = new ToolStripMenuItem("键鼠联动", null, delegate { linked = !linked; SyncInput(); });
             menu.Items.Add(sync);
@@ -416,14 +417,29 @@ namespace Bwaa
         void Zoom(Point p, int delta)
         {
             if (!PetWheelTarget(p)) { desktopWheel = new SizeWheel(); return; }
+            pose.Touch();
             int before = logicalSize;
             sizeControl.Percent += desktopWheel.Change(delta);
             if (logicalSize != before) resizeAnchor = p;
+        }
+        void AimAt(Point p,bool anchor)
+        {
+            if (!listening || pose.Playing) return;
+            var r = Screen.FromPoint(p).Bounds;
+            int x = Math.Min(r.Width - 1, Math.Max(0, p.X - r.Left));
+            int y = Math.Min(r.Height - 1, Math.Max(0, p.Y - r.Top));
+            float a=x * 2f / Math.Max(1, r.Width - 1) - 1f;
+            float b=y * 2f / Math.Max(1, r.Height - 1) - 1f;
+            if(anchor) pose.Anchor(a,b); else pose.Aim(a,b);
+            previous=p;
+            aimed=true;
         }
         void StartPress()
         {
             if (pass || pressing || !Native.GetCursorPos(out press)) return;
             desktopWheel = new SizeWheel();
+            pose.Touch();
+            pressedAt=time.Elapsed.TotalSeconds;
             pressing = true;
             grab = new Point(press.X - origin.X, press.Y - origin.Y);
             grabbedSize = side;
@@ -451,9 +467,14 @@ namespace Bwaa
         }
         void EndPress(bool allowTap, double t)
         {
-            if (!allowTap) pose.Carry.Cancel();
+            if (!allowTap) { pose.Carry.Cancel(); tapTime = -5; }
             if (!pressing) return;
             Size slop = SystemInformation.DoubleClickSize;
+            if(allowTap && !pose.Carry.Held)
+            {
+                AimAt(press,true);
+                if(t-pressedAt>.6 || pose.Show.Cheering) allowTap=false;
+            }
             if (!allowTap || pose.Carry.Held)
             {
                 if (allowTap) pose.Carry.Release(t);
@@ -465,7 +486,13 @@ namespace Bwaa
                 pose.Surprise();
                 tapTime = -5;
             }
-            else { tap = press; tapTime = t; }
+            else
+            {
+                tap = press; tapTime = t;
+                float direction = grab.X * 2 < grabbedSize ? -1 : 1;
+                if (Math.Cos(Scene.Orbit(viewIndex)) < -.01) direction = -direction;
+                pose.Pet(direction);
+            }
             pressing = false;
             Capture = false;
         }
@@ -517,16 +544,13 @@ namespace Bwaa
                     // Non-activating windows can lose capture outside the silhouette.
                     if (!Native.IsDown(SystemInformation.MouseButtonsSwapped ? 2 : 1)) FinishPress(true);
                 }
-                else if (listening && !menu.Visible && t >= muteUntil && (!aimed || p != previous))
+                else if (listening && !menu.Visible && t >= muteUntil && (!aimed || pose.NeedsAim || p != previous))
                 {
-                    var r = Screen.FromPoint(p).Bounds;
-                    int x = Math.Min(r.Width - 1, Math.Max(0, p.X - r.Left));
-                    int y = Math.Min(r.Height - 1, Math.Max(0, p.Y - r.Top));
-                    pose.Aim(x * 2f / Math.Max(1, r.Width - 1) - 1f, y * 2f / Math.Max(1, r.Height - 1) - 1f);
-                    previous = p;
-                    aimed = true;
+                    AimAt(p,false);
                 }
             }
+            if(auxiliary) auxiliary=Native.IsDown(SystemInformation.MouseButtonsSwapped ? 1 : 2) || Native.IsDown(4);
+            if (pressing || menu.Visible || switches.Holding || auxiliary || (settings!=null && settings.OwnsFocus)) pose.Touch();
             if (listening) switches.Reconcile(t, isDown);
             pose.Tick(t);
             Present();
@@ -581,8 +605,13 @@ namespace Bwaa
                         if ((wheel & 0xffff) == 0)
                             Zoom(new Point((short)packed, (short)(packed >> 16)), (short)(wheel >> 16));
                         return;
-                    case 0x204: return;
+                    case 0x204: // Right or middle click on the pet must also wake it.
+                    case 0x207:
+                        auxiliary=true; pose.Touch(); tapTime=-5; return;
+                    case 0x208:
+                        pose.Touch(); tapTime=-5; return;
                     case 0x205:
+                        pose.Touch();
                         if (!pass && menu != null && Native.GetCursorPos(out p))
                         {
                             Native.SetForegroundWindow(Handle);

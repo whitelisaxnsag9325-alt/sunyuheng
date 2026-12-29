@@ -7,6 +7,7 @@ namespace Bwaa
     // with the action; there is no text conversion or input log.
     internal sealed class Pose
     {
+        internal readonly Performance Show=new Performance();
         internal readonly Acting Expression=new Acting();
         internal readonly CarryMotion Carry=new CarryMotion();
         internal Feedback Feedback;
@@ -36,18 +37,17 @@ namespace Bwaa
         internal V MousePos, HandL, HandR, LeftGoal;
         internal float ContactL=1, ContactR=1, HitL, HitR, Rolling;
         internal float Left, Right, Middle, Scroll, Breath, Bang, Joy, Flare, Blink, LidBias, Lean, Nod, Sway, Grip, Ear, LookX, LookY, Time;
-        internal bool Busy { get { return Carry.Active || demo || now < activeTo || now < surprised + 1.45
+        internal bool Busy { get { return Carry.Active || demo || now < activeTo || Show.Interactive
                                      || now < left.End || now < right.End; } }
         int buttons, step;
-        float x,y, sx,sy, speed, wheel, energy, flick, shock;
-        double now, lastMove=-10, surprised=-10, activeTo, origin, settle=-10;
+        float tapX,tapY,aimX,aimY,liveX,liveY,liveLean,x,y, sx,sy, speed, wheel, energy, flick, shock;
+        double now, lastMove=-10, activeTo, origin;
         bool demo, firstAim=true;
         static float Sin(double a) {return (float)Math.Sin(a);}
         static float Sat(double a){return (float)Math.Max(0,Math.Min(1,a));}
         static float Mix(float a,float b,float f){return a+(b-a)*f;}
         static float Smooth(double a){float f=Sat(a);return f*f*(3-2*f);}
         static float Follow(float a,float b,float rate,float dt){return Mix(a,b,1-(float)Math.Exp(-dt*rate));}
-        static float Pulse(double t,double peak,double width){double f=(t-peak)/width;return (float)Math.Exp(-f*f);}
         // A quick downstroke, a sealed interval and a longer recovery.
         // At 30 Hz even a resting blink gets at least one fully closed frame.
         static float CloseLids(double t){
@@ -60,15 +60,32 @@ namespace Bwaa
             left.key=rest[0];right.key=rest[1];
             MousePos=new V(148,350,120);
         }
+        internal bool Playing { get { return demo; } }
+        internal bool NeedsAim { get { return firstAim; } }
+        // A pointer sample at release replaces stale pre-click movement.
+        // Subsequent movement is measured from the tap, not per frame.
+        internal void Anchor(float a,float b) {
+            if(demo)return;
+            aimX=x=a;aimY=y=b;firstAim=false;
+        }
         internal void Aim(float a,float b) {
             if(demo) return;
             float move=Math.Abs(a-x)+Math.Abs(b-y);
             if(!firstAim && move>.00015f){
-                lastMove=now;activeTo=now+1.25;
-                speed=Math.Max(speed,Sat(move*6));
-                if(move>.035f && now-surprised>.12)ResumeWork();
+                // Keep sub-pixel targeting for linked input, but a one-pixel
+                // sensor oscillation alone must not keep a sleeping pet up.
+                bool moved=Math.Abs(a-aimX)+Math.Abs(b-aimY)>.003f;
+                if(moved) {
+                    Show.Wake(now,Show.CanLookAway && Math.Abs(a-tapX)+Math.Abs(b-tapY)>.035f);
+                    aimX=a;aimY=b;
+                }
+                if(moved || now-Math.Max(strike[0],strike[1])<.55){
+                    lastMove=now;activeTo=now+1.25;
+                    speed=Math.Max(speed,Sat(move*6));
+                }
             }
-            firstAim=false;x=a;y=b;
+            if(firstAim)Anchor(a,b);
+            x=a;y=b;
         }
         internal void Mouse(int state,int delta,bool horizontal=false) {
             if (demo) return;
@@ -78,7 +95,7 @@ namespace Bwaa
                 click[j]=MouseArrival();
                 tap[j]=click[j]+.093;shock=.65f;
             }
-            if(state!=0 || delta!=0) ResumeWork();
+            Show.Wake(now,state!=0 || delta!=0);
             if(delta!=0) {
                 wheel+=Math.Max(-6,Math.Min(6,delta/120f));
                 flick=Math.Max(-1,Math.Min(1,flick+Math.Sign(delta)*.34f));
@@ -108,7 +125,7 @@ namespace Bwaa
             }
             if(Feedback!=null) Feedback.Key(now,vk,down,demoEvent);
             held[vk]=down;
-            if(!down) {Release(k);return;}
+            if(!down) {Release(k);Show.Wake(now,false);return;}
             count[k]++;
             ResumeWork();
             int hand=HandFor(k);
@@ -128,17 +145,18 @@ namespace Bwaa
             Array.Clear(held,0,held.Length);Array.Clear(count,0,count.Length);
             Array.Clear(order,0,order.Length);nextOrder=0;heldGoal[0]=heldGoal[1]=-1;
             Array.Clear(until,0,until.Length);Array.Clear(tap,0,3);
-            buttons=0;demo=false;firstAim=true;lastMove=rolled=mousePress=-10;surprised=-10;
+            buttons=0;demo=false;firstAim=true;lastMove=rolled=mousePress=-10;Show.Wake(now,true);
             strike[0]=strike[1]=-10;energy=0;activeTo=now+.6;
             target[0]=rest[0];target[1]=rest[1];
         }
-        void ResumeWork(){
-            if(now<surprised+1.1 && settle<surprised)settle=now;
+        void ResumeWork(){Show.Wake(now,true);}
+        internal void Touch(){Show.Wake(now,false);}
+        internal void Pet(float side){Tap(side,false);}
+        void Tap(float side,bool twice){
+            if(demo)return;
+            tapX=x;tapY=y;Show.Tap(now,side,twice);
         }
-        internal void Surprise(){
-            if (now-surprised<.98)return;
-            surprised=now;settle=-10;activeTo=now+1.55;
-        }
+        internal void Surprise(){Tap(1,true);}
         internal void CarryBy(double t,float dx,float dy){
             if(!Carry.Move(t,dx,dy))return;
             ResumeWork();
@@ -298,7 +316,7 @@ namespace Bwaa
             return result;
         }
         void Hands(double previous,float dt) {
-            // Double-click animates the face and ears only. A right-hand
+            // Gestures never override the hands. A right-hand
             // keystroke briefly takes priority over an existing mouse hold.
             // A mouse-to-key reach can take longer than 110 ms. Protect
             // actual touchdown from incidental motion, but honour a new click.
@@ -362,29 +380,31 @@ namespace Bwaa
             energy=Follow(energy,0,2.6f,dt);
             shock=Follow(shock,0,13,dt);
             speed=Follow(speed,0,6,dt);
-            double a=now-surprised;
-            float free=settle>=surprised ? 1-Smooth((now-settle)/.18) : 1;
-            Joy=Smooth(a/.18)*Smooth((1.09-a)/.35)*free;
-            Flare=Smooth(a/.16)*Smooth((1.26-a)/.35)*free;
-            Bang=(Pulse(a,.26,.185)+.52f*Pulse(a,.67,.16)-.22f*Pulse(a,1.04,.09))*free;
+            var act=Show;
+            act.Tick(now,dt,demo || buttons!=0 || heldGoal[0]>=0 || heldGoal[1]>=0 || Carry.Active);
+            Joy=act.Joy;Flare=act.Flare;Bang=act.Height;
             double b=now%10.72;
             double blinkAge=b<3.85?b-2.04:b<7.24?b-4.83:b-8.94;
             double delay=b<3.85?.0055:-.006;
-            float leftLid=Math.Max(CloseLids(blinkAge),free*CloseLids(a-.901));
-            float rightLid=Math.Max(CloseLids(blinkAge-delay),free*CloseLids(a-.906));
+            float leftLid=Math.Max(act.NaturalBlink*CloseLids(blinkAge),act.LidL);
+            float rightLid=Math.Max(act.NaturalBlink*CloseLids(blinkAge-delay),act.LidR);
             Blink=.5f*(leftLid+rightLid);LidBias=.5f*(rightLid-leftLid);
-            Breath=Sin(now*2.54)+.13f*Sin(now*5.08);
+            float awake=1-act.Sleep;
+            Breath=Mix(Sin(now*2.54)+.13f*Sin(now*5.08),.82f*Sin(now*1.57),act.Sleep);
             float glance=.12f*Sin(now*1.3);
-            LookX=Follow(LookX,(x*.93f+glance)*(1-Joy),27,dt);
-            LookY=Follow(LookY,(y*.91f+.07f+energy*.52f)*(1-Joy)-.33f*Joy,27,dt);
+            liveX=Follow(liveX,x*.93f+glance,27,dt);
+            liveY=Follow(liveY,y*.91f+.07f+energy*.52f,27,dt);
+            LookX=Mix(liveX,act.EyeX,act.Focus);
+            LookY=Mix(liveY,act.EyeY,act.Focus);
             sx=Follow(sx,x,11,dt);sy=Follow(sy,y,11,dt);
             // Cursor and gaze stay in screen space. Compensate for the
             // rabbit-facing desk so dragging right still moves right head-on.
             MousePos=new V(148-(sx<0?22:15)*sx,350,120+20*sy);
-            Lean=Follow(Lean,sx*.208f+energy*.043f*Sin(now*16),8.5f,dt);
-            Nod=sy*.131f+energy*.113f+.107f*shock-.1f*Bang;
-            Sway=.034f*Sin(now*1.94)+.062f*sx+Joy*.043f*Sin(a*10.6);
-            Ear=Sin(now*2.7)*.041f+.095f*speed+.075f*flick+.07f*shock+.085f*Joy*Sin(a*17);
+            liveLean=Follow(liveLean,sx*.208f+energy*.043f*Sin(now*16),8.5f,dt);
+            Lean=liveLean*(1-act.Focus)+act.Lean;
+            Nod=sy*.131f*(1-act.Focus)+act.Pitch+energy*.113f+.107f*shock;
+            Sway=.034f*Sin(now*1.94)*awake+.062f*sx*(1-act.Focus)+act.Roll;
+            Ear=Sin(now*2.7)*.041f*awake+.095f*speed+.075f*flick+.07f*shock;
             Hands(previous,dt);
             Expression.Sample(this,dt,now);
         }

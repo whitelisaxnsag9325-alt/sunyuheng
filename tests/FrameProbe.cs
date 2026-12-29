@@ -15,7 +15,7 @@ namespace Bwaa
         readonly Pose pose;
         readonly Process proc = Process.GetCurrentProcess();
         readonly List<double> intervals = new List<double>(1024);
-        readonly int[] seconds = new int[7];
+        int[] seconds;
         readonly Stopwatch elapsed = new Stopwatch();
         readonly int rounds;
         int round;
@@ -67,7 +67,7 @@ namespace Bwaa
         {
             phase=next;
             intervals.Clear();
-            Array.Clear(seconds,0,seconds.Length);
+            seconds=new int[next==Phase.Idle?42:7];
             if(round==1 && phase==Phase.Idle)
                 Console.WriteLine("Window: {0}px logical, {1}px rendered",
                     Field("logicalSize").GetValue(pet),Field("side").GetValue(pet));
@@ -141,7 +141,7 @@ namespace Bwaa
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                using(var deadline=new System.Threading.Timer(delegate { Environment.Exit(124); },null,30000*rounds,-1))
+                using(var deadline=new System.Threading.Timer(delegate { Environment.Exit(124); },null,65000*rounds,-1))
                 using(var pet=new PetWindow(new InputOptions(),null,false)) {
                     var probe=new FrameProbe(pet,rounds,args.Length>1?int.Parse(args[1]):0);
                     try { Application.Run(pet); }

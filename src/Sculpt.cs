@@ -100,9 +100,33 @@ namespace Bwaa
             }
             return new V(x,y,z);
         }
+        // Both meshes use the same sleeping lip seam. Their outer contour
+        // stays stitched to the cheeks and only the inner edge rolls closed.
+        static V RelaxedLip(float u,float v,bool inside) {
+            V p=Contour(u,v,inside);
+            float angle=u*2*Mesh.Pi;
+            float x=30*Signed(Sin(angle),.75f)*(inside?1-v:1);
+            float y=15-3.4f*(x*x/900)-1.08f*Cos(angle)*(inside?1-v:1);
+            float z=Front(x,y)+1.5f;
+            if(inside)return new V(x,y,z-38*Pow(v,.58f));
+            float blend=v*v*(3-2*v);
+            x=x+(p.X-x)*blend;
+            y=y+(p.Y-y)*blend;
+            // Bury the outside of the relaxed lip under the continuous
+            // face. A wide, open-mouth skin patch would leave a visible mask.
+            z=Front(x,y)+1.5f*(1-v)+.23f*Sin(v*Mesh.Pi)-3.3f*v;
+            return new V(x,y,z);
+        }
         int Muzzle(bool inside) {
             var m=new Mesh();
+            // Material 7/8 own their colour in the fragment shader. Use the
+            // spare vec3 to store a true 3D morph target on the same topology.
             m.Grid(160,38,(u,v)=>Contour(u,v,inside),(u,v)=>inside?0x551822:Peach,!inside);
+            for(int i=0;i<m.verts.Count;i++){
+                var vertex=m.verts[i];
+                vertex.c=RelaxedLip(vertex.uv.X,vertex.uv.Y,inside);
+                m.verts[i]=vertex;
+            }
             return m.Upload(gpu);
         }
         int Incisors() {

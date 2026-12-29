@@ -401,6 +401,76 @@ namespace Bwaa
                       "still release gets exactly one softest sound and keeps its rebound");
             }
         }
+        static void Acts()
+        {
+            foreach(int hz in new[]{30,60,90,120,240})
+            {
+                var p=new Pose();
+                p.Aim(1,0);
+                for(int i=0;i<=hz*42;i++)
+                {
+                    p.Tick(i/(double)hz);
+                    if(i%hz==0){
+                        int s=i/hz;
+                        var expected=s<10 || (s>=20 && s<30)?Performance.Act.Rest:
+                            s<20?Performance.Act.Listen:Performance.Act.Drowse;
+                        Check(p.Show.Action==expected && p.Show.Asleep==(s>=40),"idle timeline "+s+" at "+hz);
+                    }
+                    if(p.ContactL<.999f || p.ContactR<.999f || p.Grip>0)
+                        throw new Exception("Act lifted a palm at "+i);
+                    if(i>=hz*40 && (p.Blink<.999f || p.Show.Sleep<.99f))
+                        throw new Exception("Sleeping pose did not settle");
+                }
+                float before=p.Sway;
+                p.Aim(1,.001f);
+                Check(p.Show.Asleep,"sensor jitter should not wake");
+                p.Aim(1,.007f);p.Tick(42+1.0/hz);
+                Check(p.Show.Action==Performance.Act.Rest && Math.Abs(before-p.Sway)<.048,"soft wake "+hz);
+                p.Key('F',true);
+                for(int i=2;i<=hz*11;i++)p.Tick(42+i/(double)hz);
+                Check(p.Show.Action==Performance.Act.Rest && p.Keys[Desk.KeyIndex('F')]>.99,"held key blocks idle");
+                p.Key('F',false);p.Tick(62.9);
+                Check(p.Show.Action==Performance.Act.Rest,"release restarts quiet clock");
+                p=new Pose(); p.Tick(0);p.Aim(-.91f,-.68f);
+                p.Anchor(.72f,.4f); p.Pet(1);
+                for(int i=1;i<=hz/3;i++){
+                    p.Tick(i/(double)hz);
+                    p.Aim(.72f+.0003f*(i%2),.4f);
+                }
+                Check(p.Show.Action==Performance.Act.Wink,"pointer jitter does not cancel a tap");
+                for(int i=1;i<=hz/8;i++){
+                    p.Tick(.34+i/(double)hz);
+                    p.Aim(.72f+i*.93f/hz,.4f);
+                }
+                Check(!p.Show.Interactive,"cumulative movement interrupts at "+hz);
+                p=new Pose();p.Tick(720);
+                Check(p.Show.Action==Performance.Act.Rest,"late clock origin");
+                p=new Pose();p.Tick(0);p.Tick(10.03);p.Tick(36);p.Tick(40.01);
+                Check(p.Show.Asleep,"sparse frames preserve quiet timeline");
+                p.ResetInput();p.Tick(41);
+                Check(p.Show.Action==Performance.Act.Rest,"reset does not resume stale sleep");
+                p.Mouse(1,0);p.Tick(54);
+                Check(p.Show.Action==Performance.Act.Rest,"mouse hold keeps pet awake");
+                p.Mouse(0,0);p.Tick(65);
+                Check(p.Show.Action==Performance.Act.Listen,"second quiet interval starts from release");
+                p.CarryBy(65,.01f,-.01f);p.Tick(65.02);
+                Check(!p.Show.Interactive && p.Show.Action==Performance.Act.Rest,"carry interrupts listen");
+                foreach(int dir in new[]{-1,1}){
+                    p=new Pose(); p.Tick(0);p.Aim(-1,1);p.Pet(dir);
+                    for(int i=1;i<=hz*.38;i++)p.Tick(i/(double)hz);
+                    Check((dir<0?p.Show.LidL:p.Show.LidR)>.97 && p.Blink<.66,"unilateral wink "+hz);
+                    float roll=p.Show.Roll;
+                    p.Surprise();
+                    Check(p.Show.Roll==roll && p.Show.Action==Performance.Act.Cheer,"promote from current pose");
+                    int j=(int)(hz*.38);
+                    for(int i=1;i<=hz*4/15;i++)p.Tick((i+j)/(double)hz);
+                    Check(p.Joy>.98 && p.Flare>.98,"cheer onset "+hz);
+                    p.Mouse(0,120);
+                    for(int i=1;i<=hz/4;i++)p.Tick((i+j+hz*4/15)/(double)hz);
+                    Check(p.Joy<.001f && p.Flare<.001f,"wheel takes over "+hz);
+                }
+            }
+        }
         static void Cycles()
         {
             foreach (int rate in new[] { 30, 120 })
@@ -449,6 +519,7 @@ namespace Bwaa
                 new InputTests().MovingMouse(true);
                 new InputTests().Interaction();
                 Carry();
+                Acts();
                 Cycles();
                 Console.WriteLine("Passed {0} offline input and animation checks.", passed);
                 return 0;

@@ -92,7 +92,11 @@ void main(){
         float q=Q.x/41.3;
         float y=(Q.y-14.12+3.85*q*q)/(21.6+3.85*q*q);
         float x=Q.x/(44.4*(1.-.137*y));
-        if(Q.z>0. && pow(abs(x),3.10)+pow(abs(y),2.99)<1.) discard;
+        // As the jaw closes the cheek takes over the outer mouth.
+        // Keep the cut beneath the overlapping rim at every weight.
+        float seal=smoothstep(.20,1.,uArg);
+        vec2 cut=vec2(x,y-.04*seal)/(vec2(1.)-vec2(.25,.86)*seal);
+        if(Q.z>0. && pow(abs(cut.x),3.10)+pow(abs(cut.y),2.99)<1.) discard;
         vec3 side=vec3(abs(Q.x),Q.yz);
         occ-=.36*ao(side-vec3(37.,-26.,47.),15.);
         occ-=.21*ao(side-vec3(54.,-7.,-2.),30.);
@@ -118,7 +122,9 @@ void main(){
         satin=1.-pad*.72;
     }
     if(m==7){
+        satin=uArg*smoothstep(.05,.4,U.y);
         base=mix(vec3(.89,.555,.501),peach,smoothstep(.02,.38,U.y));
+        base=mix(base,vec3(1.,.985,.963),uArg*smoothstep(.02,.32,U.y));
         float cheek=smoothstep(32.,44.,abs(Q.x));
         base=mix(base,vec3(1.,.985,.963),smoothstep(.87-.36*cheek,1.,U.y)*(.53+.47*cheek));
         occ*=.78+.22*smoothstep(0.,.18,U.y);

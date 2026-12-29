@@ -156,6 +156,13 @@ void main(){
             n=normalize(outward-e*vec3(0,cos(angle),-sin(angle))*(1.-smoothstep(.0,.092,uv.y))*.82);
         }
         float jaw=uMood[0].x;
+        if(m==7||m==8){
+            p=mix(p,color,uArg);
+            // Ease the lip normals into the convex cheeks near the seam.
+            vec3 cheek=normalize(vec3(p.x,(p.y+3.)*.76,p.z));
+            n=normalize(mix(n,cheek,uArg*(.52+.48*smoothstep(.02,.31,uv.y))));
+        }
+        if(m==9)p.z-=24.*smoothstep(.0,.84,uArg);
         if(m>=6 && m<=8){
             float k=smoothstep(-2.,34.,p.y);
             float weight=k*(1.-smoothstep(38.,89.,p.y))*smoothstep(-8.,32.,p.z);
@@ -168,11 +175,17 @@ void main(){
         }else if(m==10){
             p.y+=jaw*.93;
             p.x+=uMood[0].y*1.4;
-            p.z-=jaw*.17;
+            p.z-=jaw*.17+21.*smoothstep(.0,.84,uArg);
         }else if(m==11) {
             float k=smoothstep(16.,84.,-p.y);
-            p.x+=k*2.6*sin(uState[1].w*2.1)*cos(uArg*1.1+uState[1].w);
-            p.z+=k*(8.*uState[0].w+4.6*uMood[2].z+sin(uState[1].w*3.1)*uArg*3.);
+            // Bend the soft upper pinna in depth, leaving its rooted end
+            // fixed. Transform the normals by the inverse transpose shear.
+            float bend=uMood[1][uArg<0.?2:3];
+            float f=clamp((-p.y-16.)/68.,0.,1.);
+            float dx=2.6*sin(uState[1].w*2.1)*cos(uArg*1.1+uState[1].w);
+            float dz=8.*uState[0].w+4.6*uMood[2].z+sin(uState[1].w*3.1)*uArg*3.;
+            p.xz+=k*vec2(dx,dz+bend);
+            n.y+=(dx*n.x+(dz+bend)*n.z)*6.*f*(1.-f)/68.;
         }
         P=(uModel*vec4(p,1.)).xyz;
         N=normalize(transpose(inverse(mat3(uModel)))*n);

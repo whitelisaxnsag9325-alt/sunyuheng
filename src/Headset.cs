@@ -93,12 +93,13 @@ namespace Bwaa
             Yoke(m,side);
         }
 
+        internal static readonly V MicCenter=new V(56,22,37);
         static void Boom(Mesh mesh) {
             var points=new V[29];var radii=new float[points.Length];
             for(int i=0;i<points.Length;i++) {
                 float t=i/(float)(points.Length-1),s=1-t;
-                points[i]=s*s*s*new V(70.3f,12,12)+3*s*s*t*new V(69.8f,31,26)
-                         +3*s*t*t*new V(66,33.1f,38.3f)+t*t*t*new V(49,37.1f,54);
+                points[i]=s*s*s*new V(70.3f,12,12)+3*s*s*t*new V(69.8f,21,21)
+                         +3*s*t*t*new V(64,21,29.8f)+t*t*t*MicCenter;
                 radii[i]=1.78f+.54f*s*s;
             }
             mesh.Tube(points,radii,0xffc6c8,16);

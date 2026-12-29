@@ -217,6 +217,7 @@ namespace Bwaa
                 PetWheel(corner,120);
                 PetWheel(anchor,120,1);
                 Field("pressing").SetValue(window,true);
+            Field("pressedAt").SetValue(window,Get<Stopwatch>("time").Elapsed.TotalSeconds);
                 PetWheel(anchor,120);
                 Field("pressing").SetValue(window,false);
                 Check(slider.Percent==125 && !WheelUi(corner),"transparent area, button and drag guards");
@@ -266,6 +267,7 @@ namespace Bwaa
             Field("grab").SetValue(window,grab);
             Field("grabbedSize").SetValue(window,side);
             Field("pressing").SetValue(window,true);
+            Field("pressedAt").SetValue(window,Get<Stopwatch>("time").Elapsed.TotalSeconds);
             return press;
         }
         void Gesture(string name,params object[] args)
@@ -380,8 +382,21 @@ namespace Bwaa
             Check(Hints.Visible && Labels.Direction==-1 && Labels.KeyText=="J","two simultaneous hints");
             Save("07-return");
             Key('J',false); yield return 430; // Let the normal return to the home row finish first.
-            p.Surprise(); yield return 260;
+            var elapsed=Get<Stopwatch>("time");
+            BeginGrab();
+            Field("pressedAt").SetValue(window,elapsed.Elapsed.TotalSeconds-2);
+            Gesture("EndPress",true,elapsed.Elapsed.TotalSeconds);
+            Check(!p.Show.Interactive && Get<double>("tapTime")<0,"long hold is not a tap");
+            BeginGrab(); Gesture("EndPress",true,elapsed.Elapsed.TotalSeconds);
+            Check(p.Show.Action==Performance.Act.Wink && !p.Carry.Held,"first release starts wink immediately");
+            yield return 142;
+            Check(p.Show.Action==Performance.Act.Wink && p.Show.Focus>.6,"tap survives re-aim");
+            BeginGrab(); Gesture("EndPress",true,elapsed.Elapsed.TotalSeconds);
+            Check(p.Show.Action==Performance.Act.Cheer && Get<double>("tapTime")<0,"second release promotes to cheer");
+            yield return 260;
             Check(p.Busy && p.Joy>.9f && p.ContactL==1 && p.ContactR==1,"double-click expression keeps both hands on desk");
+            BeginGrab(); Gesture("EndPress",true,elapsed.Elapsed.TotalSeconds);
+            Check(p.Show.Cheering && Get<double>("tapTime")<0,"third tap cannot restart a cheer as a wink");
             Save("08-surprise");
             Key('K',true); yield return 260;
             Check(p.Joy<.05 && At('K',true) && p.Keys[Desk.KeyIndex('K')]>.95,"resume typing interrupts gesture");

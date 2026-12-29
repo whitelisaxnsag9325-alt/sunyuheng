@@ -6,8 +6,8 @@ using Velopack;
 [assembly: AssemblyTitle("疯狂的兔子")]
 [assembly: AssemblyProduct("疯狂的兔子 · Windows 桌宠")]
 [assembly: AssemblyDescription("鼠标与键盘同步的实时 3D 桌宠")]
-[assembly: AssemblyVersion("1.0.1.3")]
-[assembly: AssemblyFileVersion("1.0.1.3")]
+[assembly: AssemblyVersion("1.0.1.4")]
+[assembly: AssemblyFileVersion("1.0.1.4")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Bwaa

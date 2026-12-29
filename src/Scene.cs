@@ -56,11 +56,10 @@ namespace Bwaa
                 desk=new Desk(gpu);
             }catch { gpu.Dispose(); throw; }
         }
-        M EarBase(int side){
-            float angle=side*.389f+(side<0?earLeft:earRight);
+        static M EarBase(int side,float bias){
+            float angle=side*.389f+bias;
             return M.CreateRotationY(side*.18f)*R(angle)*T(25.25f*side,-60.9f,-13);
         }
-        float earLeft,earRight;
         // Bound the tips in world space before the camera moves. Switching
         // views must never change the pose or the skull's vertical motion.
         static float EarTop(M m) {
@@ -71,20 +70,20 @@ namespace Bwaa
         internal static M Torso(Pose p){
             Acting acting=p.Expression;
             float reach=acting.Reach,beat=acting.Strike;
-            float roll=-.065f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean;
+            float roll=-.065f*reach+.065f*acting.Push+.048f*acting.Shift+.19f*p.Lean+p.Show.Shoulder;
             float load=p.Carry.Impact-.4f*p.Carry.Height;
             return T(0,-136,0)*S(1.2f+.012f*p.Breath+.018f*load,1.026f+.017f*p.Breath+.082f*p.Bang-.033f*beat-.049f*load,1.205f)*
                     M.CreateRotationY(-.13f*reach+.24f*p.Lean)*R(roll)*
                     T(-6*reach+acting.Push*23,351-3*p.Bang,-9+7*reach+14*acting.Forward+5*acting.Push);
         }
-        internal void Render(IntPtr dst,int size,Pose p,bool props=true,float orbit=0,bool deskView=false){
-            gpu.Begin(size,size,2);
+        internal static M Head(Pose p,float orbit,out float earLeft,out float earRight)
+        {
             Acting acting=p.Expression;
             float reach=acting.Reach;
             float beat=acting.Strike;
             float cx=22*p.Lean-reach*10+acting.Push*14+acting.Shift*3;
             float cy=214.5f-3.25f*p.Breath-14*p.Bang+reach*2+4*beat;
-            float turn=p.Lean*(1.33f-.51f*acting.Typing)+.036f*Sin(p.Time*1.5f);
+            float turn=p.Lean*(1.33f-.51f*acting.Typing)+.036f*(1-p.Show.Sleep)*Sin(p.Time*1.5f);
             CarryMotion carry=p.Carry;
             float up=carry.Height, load=carry.Impact;
             float c=Cos(orbit),s=Sin(orbit);
@@ -103,10 +102,20 @@ namespace Bwaa
             float trail=-.134f*c*carry.Ears*(s*carry.Ears>0?room:1);
             float spread=room*(.082f*up+.17f*load+.055f*carry.Bob);
             earLeft=acting.EarL+trail-spread;earRight=acting.EarR+trail+spread;
-            float edge=Math.Min(EarTop(EarBase(-1)*face),EarTop(EarBase(1)*face));
+            float edge=Math.Min(EarTop(EarBase(-1,earLeft)*face),EarTop(EarBase(1,earRight)*face));
             float gap=7+8*up-edge;
             float shift=.5f*(gap+(float)Math.Sqrt(gap*gap+9));
-            face.M42+=shift;cy+=shift;
+            face.M42+=shift;
+            return face;
+        }
+        internal void Render(IntPtr dst,int size,Pose p,bool props=true,float orbit=0,bool deskView=false){
+            gpu.Begin(size,size,2);
+            Acting acting=p.Expression;
+            CarryMotion carry=p.Carry;
+            float up=carry.Height, load=carry.Impact, c=Cos(orbit), s=Sin(orbit);
+            float earLeft,earRight;
+            M face=Head(p,orbit,out earLeft,out earRight);
+            V burst=V.Transform(new V(0,-3,0),face);
             // Planted lower legs and a breathing chest share a bind pose.
             // Weights fade out across the hips; the feet never slide on turns.
             M pelvis=T(0,-136,0)*S(1.225f,1.14f,1.205f)*T(0,351,-9);
@@ -140,19 +149,19 @@ namespace Bwaa
                     gpu.Draw(shadow,S(100,1,128)*T(i*45,404.85f,16),22,.67f);
                 gpu.Blend(false);
             }
-            gpu.Draw(skin,face,6,0);
+            gpu.Draw(skin,face,6,p.Show.Sleep);
             for(int i=-1;i<=1;i+=2)
                 gpu.Draw(foot,S(i,1,1)*pelvis,12,i);
             gpu.Draw(tail,T(2*acting.Shift,151-1.4f*p.Breath,-61)*pelvis,16,0);
             for(int side=-1;side<=1;side+=2) {
-                M baseEar=EarBase(side)*face;
+                M baseEar=EarBase(side,side<0?earLeft:earRight)*face;
                 gpu.Draw(ear,baseEar,11,side);
             }
             gpu.Draw(headset,face,20,0);
-            gpu.Draw(throat,face,8,0);
-            gpu.Draw(lip,face,7,0);
-            gpu.Draw(teeth,face,9,0);
-            gpu.Draw(tongue,M.CreateRotationX(-.08f)*R(.05f)*T(-.8f,28.4f,40.1f)*face,10,0);
+            gpu.Draw(throat,face,8,p.Show.Sleep);
+            gpu.Draw(lip,face,7,p.Show.Sleep);
+            gpu.Draw(teeth,face,9,p.Show.Sleep);
+            gpu.Draw(tongue,M.CreateRotationX(-.08f)*R(.05f)*T(-.8f,28.4f,40.1f)*face,10,p.Show.Sleep);
             for(int side=-1;side<=1;side+=2) {
                 M center=S(.968f,1.012f,1.006f)*T(side*37,-28f,53.7f)*face;
                 gpu.Draw(eye,center,13,side);
@@ -163,7 +172,7 @@ namespace Bwaa
                         float h=p.Flare*(i==1?1:.7f);
                         float a=side*(.817f+.244f*i);
                         gpu.Draw(glint,S(h,h,1)*T(0,-105-21*p.Flare,0)*R(a)*
-                                 M.CreateRotationY(-orbit)*T(cx,cy-3,3),17,0);
+                                 M.CreateRotationY(-orbit)*T(burst.X,burst.Y,burst.Z),17,0);
                     }
                 }
             }

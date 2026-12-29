@@ -62,6 +62,18 @@ namespace Bwaa {
                if(j%2==0)Check(s,b,p,"carry"+d+"_"+j,j==40||j==84||j==146);
              }
           }
+          // Sample the complete idle timeline and both directions of the tap.
+          // Each timestamp is rendered through every production camera.
+          for(int k=0;k<5;k++){
+            var p=new Pose();p.Tick(0);p.Aim(0,0);
+            if(k>0){p.Aim(k%2==1?-.92f:.92f,.86f); p.Pet(k%2==1?-1:1);}
+            for(int j=1;j<=(k==0?5280:240);j++){
+              if(k>=3 && j==32)p.Surprise();
+              p.Tick(j/120.0);
+              if((k==0 && j>=1200 && j%5==0) || (k>0 && j%2==0))
+                Check(s,b,p,"act"+k+"_"+j,false);
+            }
+          }
           if(clipCount!=0) throw new InvalidOperationException("Clipped frames: "+clipCount);
           Console.WriteLine("frames="+count+" clipped="+clipCount+" y="+minY+"..."+maxY+" @"+which);
         }

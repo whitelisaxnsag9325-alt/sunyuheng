@@ -28,7 +28,7 @@ try {
         if ($LASTEXITCODE) { throw 'Audio tests failed.' }
     }
     if ($Measure) {
-        foreach ($probe in @('Trajectory','ReachProbe','ArmProbe','Range')) {
+        foreach ($probe in @('Trajectory','ReachProbe','ArmProbe','ActingProbe','Range')) {
             $file = "bin\$probe.exe"
             & $compiler @options /target:exe "/main:Bwaa.$probe" "/out:$file" src\*.cs "tests\$probe.cs"
             if ($LASTEXITCODE) { throw "Could not compile $probe" }

@@ -18,6 +18,8 @@ namespace Bwaa
         static float Sin(float a){return (float)Math.Sin(a);}
         internal void Sample(Pose p,float dt,double now){
             float t=p.Time;
+            var act=p.Show;
+            float awake=1-act.Sleep;
             float click=Math.Max(p.Middle,Math.Max(p.Left,p.Right));
             float hit=0;
             for(int i=0;i<p.Keys.Length;i++)hit=Math.Max(hit,p.Keys[i]);
@@ -65,17 +67,17 @@ namespace Bwaa
             float stretch=Sat((span-92)/45),fold=Sat((101-span)/36);
             ExtendL=F(ExtendL,stretch*stretch*(3-2*stretch),28,dt);
             FoldL=F(FoldL,fold*fold*(3-2*fold),28,dt);
-            left=F(left,p.Ear+(p.Lean-lag)*.59f-.167f*p.Joy-.22f*Strike,13,dt);
-            right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.18f*p.Joy+.195f*Strike,8,dt);
-            EarL=left-.04f*breath-.13f*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));
-            EarR=right+.056f*breath+.034f*Sin(3.7f*t);
-            Jaw=breath*1.84f+Sin(t*3.16f)*1.24f-12.6f*focus+5.4f*smile
+            left=F(left,p.Ear+(p.Lean-lag)*.59f-.084f*p.Joy-.22f*Strike,13,dt);
+            right=F(right,p.Ear*.84f+(p.Lean-lag)*.88f+.09f*p.Joy+.195f*Strike,8,dt);
+            EarL=left+act.Left-.04f*breath-.13f*awake*(float)Math.Exp(-Math.Pow(((now+2.1)%5.4-2.5)/.104,2));
+            EarR=right+act.Right+.056f*breath+.034f*awake*Sin(3.7f*t);
+            Jaw=act.Jaw+breath*1.84f+Sin(t*3.16f)*1.24f*awake-12.6f*focus+5.4f*smile
                 +9.1f*p.Joy+3.6f*gasp-3.35f*Strike+1.85f*attention*Sin(t*18);
             Squint=Sat(.59f*focus+.44f*smile-.65f*p.Joy);
-            Tilt=curl*.34f+.043f*Sin(.86f*t)+.054f*Shift;
-            float smirk=1.12f*Sin(t*1.75f)+.93f*p.LookX+1.6f*smile+1.48f*Shift;
+            Tilt=curl*.34f+.043f*awake*Sin(.86f*t)+.054f*Shift;
+            float smirk=act.Grin+1.12f*awake*Sin(t*1.75f)+.93f*p.LookX+1.6f*smile+1.48f*Shift;
             Values=new M(Jaw,smirk,Squint,smile,
-                p.Blink-p.LidBias,p.Blink+p.LidBias,attention,gasp,
+                p.Blink-p.LidBias,p.Blink+p.LidBias,act.BendL,act.BendR,
                 EarL,EarR,breath,Reach,
                 0,0,p.Grip,0);
         }
