@@ -3,7 +3,7 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 color;
 layout(location=3) in vec2 uv;
-uniform mat4 uModel, uState, uTorso, uMood, uLimb;
+uniform mat4 uModel, uState, uTorso, uMood, uLimb, uFace, uArms[2];
 uniform int uMaterial;
 uniform float uArg;
 uniform float uKeys[65];
@@ -16,60 +16,113 @@ vec3 curve(vec3 a,vec3 b,vec3 c,vec3 d,float t) {
     float s=1.-t;
     return a*s*s*s+3.*s*t*(s*b+t*c)+d*t*t*t;
 }
-// Continuous upper arm, bent elbow, wrist and mitten. The palm has a
-// horizontal contact patch, with a rounder dorsal surface and a padded tip.
+vec3 tangent(mat4 path,float t) {
+    float u=1.-t;
+    return 3.*(u*u*(path[1]-path[0])+2.*u*t*(path[2]-path[1])+t*t*(path[3]-path[2])).xyz;
+}
+vec3 center(mat4 path,float t) {
+    return curve(path[0].xyz,path[1].xyz,path[2].xyz,path[3].xyz,t);
+}
+float radius(float s) {
+    return 15.4+4.6*(1.-smoothstep(.05,.76,s))+.38*exp(-pow(abs((s-.49)/.18),2.));
+}
+// One continuous surface from the shoulder to the tip. The thumb is a
+// rounded lobe of the inner palm, tucking in when the two pads come close.
 vec3 armPoint(vec2 f) {
     float t=clamp(f.y,0.,1.), a=f.x*TAU;
-    float grip=uLimb[0].w;
-    vec3 root=uLimb[0].xyz, guide=uLimb[1].xyz, wrist=uLimb[2].xyz;
-    vec3 palm=uLimb[3].xyz;
-    float strike=uLimb[3].w;
+    mat4 path=uArms[uArg>0.?0:1];
+    float grip=path[0].w, thumb=path[1].w, touch=path[2].w, strike=path[3].w;
+    vec3 wrist=path[3].xyz, palm=uModel[3].xyz;
     vec3 across=uModel[0].xyz, down=uModel[1].xyz, front=uModel[2].xyz;
-    vec3 cen,axisX,axisY;
-    float width,height;
+    float x=cos(a), y=sin(a);
     if(t<.69) {
         float s=t/.69;
-        // One cubic with a bounded bow. Its final tangent is the same
-        // axis as the paw, including while the contact rolls onto a key.
-        vec3 endGuide=wrist-front*uLimb[1].w;
-        cen=curve(root,guide,endGuide,wrist,s);
-        vec3 dir=normalize((1.-s)*(1.-s)*(guide-root)+2.*s*(1.-s)*(endGuide-guide)+s*s*(wrist-endGuide));
-        // Parallel transport from the palm keeps the wrist cross-section
-        // continuous when the forearm turns upright.
-        axisX=normalize(across-dot(across,dir)*(front+dir)/max(.001,1.+dot(front,dir)));
-        axisY=normalize(cross(dir,axisX));
-        width=15.4+4.6*(1.-smoothstep(.03,.57,s))+.88*exp(-pow(abs((s-.49)/.16),2.))
-              +.1*smoothstep(.55,.96,s);
-        height=mix(width,12.2,smoothstep(.72,1.,s));
-    } else {
-        float s=(t-.69)/.31;
-        float bend=min(1.,s*2.);
-        float phi=max(0.,s-.5)*PI;
-        cen=mix(wrist,palm,bend)+front*((16.5+grip*2.)*sin(phi));
-        axisX=across;
-        axisY=down;
-        float c=cos(phi);
-        width=mix(15.5,17.9+strike*.4,smoothstep(0.,1.,bend))*c;
-        height=mix(12.2,17.-6.7*max(0.,-sin(a)),smoothstep(0.,1.,bend))*c;
-        // Curve fingertips down and flatten the pad against a loaded key.
-        cen+=down*4.1*sin(phi)*uLimb[2].w*(1.-grip);
-        // Slightly raised palm pad and a rounder back of the hand.
-        vec2 uvPad=vec2(c*cos(a)/.72,(bend+sin(phi)-1.12)/.71);
-        float pad=max(0.,1.-dot(uvPad,uvPad));
-        cen+=down*(pad*pad*1.4*max(0.,sin(a))*(1.-uLimb[2].w));
+        vec3 dir=normalize(tangent(path,s));
+        vec3 axisX=normalize(across-dot(across,dir)*(front+dir)/max(.001,1.+dot(front,dir)));
+        vec3 axisY=normalize(cross(dir,axisX));
+        float width=radius(s), height=mix(width,13.6,smoothstep(.51,1.,s));
+        return center(path,s)+width*x*axisX+height*y*axisY;
     }
-    float y=height*sin(a);
-    if(t>.54)cen+=down*(1.3*smoothstep(.54,.8,t)*uLimb[2].w*(1.-grip));
-    vec3 surface=cen+width*cos(a)*axisX+y*axisY;
-    if(t>.67 && y>0.) {
-        float contact=smoothstep(.67,.82,t)*uLimb[2].w;
-        surface.y=mix(surface.y,min(palm.y+17.*down.y,surface.y+2.05),contact*(1.-grip));
+    float s=(t-.69)/.155;
+    float bend=min(1.,s), phi=max(0.,s-1.)*.5*PI;
+    float c=max(0.,cos(phi)), tip=sin(phi), along=bend+tip;
+    float spread=smoothstep(0.,1.,bend);
+    float width=mix(15.4,17.9+strike*.4,spread);
+    float height=mix(13.6,14.2+2.8*c*y,spread);
+    vec3 cen=mix(wrist,palm,bend)+front*((16.5+grip*2.)*tip);
+    // Spread the load across the underside. The contact patch fades out
+    // at both sides and at the pole so the fingertip always closes.
+    float load=touch*(1.-grip);
+    cen+=down*load*(.85*spread+4.1*smoothstep(0.,1.,tip));
+    vec2 st=vec2(c*x/.72,(along-1.12)/.71);
+    float pad=max(0.,1.-dot(st,st));
+    float press=smoothstep(.12,.78,c*y)*spread;
+    vec3 p=cen+c*(width*x*across+height*y*down);
+    p+=down*(pad*pad*1.4*max(0.,y)*(1.-touch));
+    p.y=mix(p.y,min(palm.y+17.*down.y,p.y+1.85),load*press);
+    // A small patch of skin rolls out around the thumb. Expand the
+    // centre in both tangent directions to keep its end rounded.
+    float theta=.29+.13*grip;
+    vec3 inner=-uArg*across;
+    float facing=-uArg*x*cos(theta)+y*sin(theta);
+    float tr=y*cos(theta)+uArg*x*sin(theta);
+    vec2 d=vec2(tr*1.72,(along-1.18)*1.42);
+    float bump=thumb*pow(max(0.,1.-dot(d,d)),2.)*smoothstep(.6,.83,facing);
+    vec3 axis=cos(theta)*inner+sin(theta)*down;
+    vec3 radial=cos(theta)*down-sin(theta)*inner;
+    return p+bump*((9.8+.9*grip)*axis+radial*(.55+10.*d.x)+front*(2.+10.*d.y));
+}
+// Approximate the chest sections in Sculpt.cs in the same moving frame
+// as the skin. Recover the bind height through the head/torso blend.
+float chestDistance(vec3 p,out vec3 n,out vec3 q) {
+    q=(inverse(uTorso)*vec4(p,1.)).xyz;
+    mat4 frame;
+    for(int i=0;i<3;i++){
+        float a=smoothstep(32.,104.,q.y);
+        frame=uFace*(1.-a)+uTorso*a;
+        q=(inverse(frame)*vec4(p,1.)).xyz;
     }
-    return surface;
+    float neck=max(0.,59.-q.y), chest=smoothstep(59.,82.,q.y);
+    float belly=max(0.,q.y-80.);
+    vec2 r=vec2(39.4,36.3)+neck*neck*vec2(.016,.036)
+          +chest*vec2(3.35,2.9)+belly*vec2(.071,.12);
+    vec2 d=q.xz/r;
+    vec2 outward=d/r;
+    n=normalize(transpose(inverse(mat3(frame)))*vec3(outward.x,
+        (-.12+.043*neck)*length(outward),outward.y));
+    return (length(d)-1.)*47.;
+}
+// Both meshes evaluate the same moving fillet. Project onto the actual
+// upper arm, then round the intersection and share its normals and shadow.
+void shoulder(mat4 path) {
+    vec3 axis=path[3].xyz-path[0].xyz;
+    float s=clamp(dot(P-path[0].xyz,axis)/dot(axis,axis),0.,.88);
+    for(int i=0;i<3;i++){
+        vec3 v=tangent(path,s);
+        s=clamp(s+dot(P-center(path,s),v)/dot(v,v),0.,.88);
+    }
+    vec3 delta=P-center(path,s);
+    float armD=length(delta)-radius(s);
+    if(armD>21.)return;
+    vec3 chestN,q;
+    float bodyD=chestDistance(P,chestN,q);
+    float diff=bodyD-armD;
+    float fade=(1.-smoothstep(8.,20.,max(armD,bodyD)))*smoothstep(33.,47.,q.y);
+    if(uMaterial==6) fade*=smoothstep(0.,7.,abs(Q.x));
+    else fade*=1.-smoothstep(.52,.68,uv.y);
+    float w=fade*(1.-smoothstep(6.,17.,abs(diff)));
+    if(w<=0.)return;
+    vec3 armN=normalize(delta+.06*tangent(path,s)*sin(PI*s));
+    vec3 blend=normalize(mix(chestN,armN,smoothstep(-16.,16.,diff)));
+    float h=max(0.,1.-abs(diff)/16.);
+    P+=blend*(3.4*h*h*fade);
+    N=normalize(mix(N,blend,w));
+    float under=smoothstep(-.25,.85,armN.y);
+    joinShade=vec2(w,.953-.15*under-.053*h);
 }
 void main(){
     C=color; Q=position; U=uv;
-    joinShade=vec2(0.);
+    joinShade=vec2(0.,1.);
     vec3 p=position,n=normal;
     int m=uMaterial;
     if(m==14) {
@@ -79,7 +132,7 @@ void main(){
         vec3 dv=armPoint(vec2(uv.x,v+.001))-armPoint(vec2(uv.x,v-.001));
         N=normalize(cross(du,dv));
         float tip=max(0.,uv.y-.845)*PI/.31;
-        Q=vec3(cos(uv.x*TAU)*cos(tip),sin(uv.x*TAU),uv.y);
+        Q=vec3(vec2(cos(uv.x*TAU),sin(uv.x*TAU))*cos(tip),uv.y);
     } else {
         if(m==18||m==19){
             float side=uArg, a=(uv.x-.5)*PI;
@@ -159,18 +212,8 @@ void main(){
         N=normalize(mix(N,normalize(mat3(uLimb)*rounded),w));
         joinShade=vec2(w,.885-.15*exp(-dot(vec2(q.x,q.y-166.),vec2(q.x,q.y-166.))/394.));
     }
-    // Match the shoulder roll to the same thorax on each side of the joint.
-    if((m==14 && uv.y<.34) || (m==6 && Q.y>46. && Q.y<128.)){
-        vec3 q=(inverse(uTorso)*vec4(P,1.)).xyz;
-        vec3 d=vec3(abs(q.x)-43.,q.y-75.,q.z-5.);
-        float w=1.-smoothstep(18.,38.,length(d*vec3(1.,1.06,.86)));
-        if(m==6)w*=smoothstep(46.,62.,Q.y);
-        if(m==14)w*=1.-smoothstep(.18,.34,uv.y);
-        vec3 outward=vec3(q.x*.48,(q.y-80.)*.60,(q.z-5.)*.92);
-        vec3 shoulder=normalize(outward+vec3(0.,-6.,9.));
-        N=normalize(mix(N,normalize(mat3(uTorso)*shoulder),w));
-        joinShade=vec2(w,.964-.048*smoothstep(85.,108.,q.y));
-    }
+    if(m==14 && uv.y<.68) shoulder(uArms[uArg>0.?0:1]);
+    if(m==6 && Q.y>30. && Q.y<125. && Q.z>-23.) shoulder(uArms[Q.x>0.?0:1]);
     // One upright world for the skinned character, desktop and shadows.
     // Only the camera moves. Rotate lighting normals into eye space too.
     float c=uState[2].x,s=uState[2].y,b=uState[2].z,zoom=uState[2].w;

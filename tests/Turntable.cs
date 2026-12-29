@@ -15,6 +15,33 @@ namespace Bwaa {
             System.Runtime.InteropServices.Marshal.Copy(b.Buffer,data,0,data.Length);
             return data;
         }
+        // Sample an unobstructed strip across both shoulders, between
+        // the chin and belly. A contour cut into the chest leaves a
+        // large step between neighbouring pixels even with valid IK.
+        static void CheckShoulders(Scene scene){
+            using(var frame=new Surface(1024,1024)){
+                foreach(bool mouse in new[]{false,true}){
+                    var p=new Pose();p.Tick(0);
+                    if(mouse){p.Aim(.6f,0);p.Mouse(1,0);}
+                    for(int i=1;i<=48;i++)p.Tick(i/120.0);
+                    scene.Render(frame.Buffer,1024,p,true,0);
+                    byte[] data=Pixels(frame);
+                    // At this fixed reach the chest shifts towards the mouse.
+                    int cx=mouse?463:512;
+                    int peak=0;
+                    for(int y=625;y<669;y++)for(int x=cx-85;x<cx+85;x++){
+                        int i=4*(1024*y+x);
+                        if(data[i+3]!=255 || data[i+1]<120)
+                            throw new Exception("Missing shoulder or broken shading");
+                        int dx=Math.Abs(data[i+1]-data[i+5]);
+                        int dy=Math.Abs(data[i+1]-data[i+4097]);
+                        peak=Math.Max(peak,Math.Max(dx,dy));
+                    }
+                    Console.WriteLine("Shoulder peak green step (front, {0}): {1}/255",mouse?"mouse":"idle",peak);
+                    if(peak>16)throw new Exception("Sharp edge along shoulder or chest");
+                }
+            }
+        }
         static string DeskFile(string dir,int i){
             return Path.Combine(dir,"desk"+i.ToString("D2")+".png");
         }
@@ -148,6 +175,7 @@ namespace Bwaa {
             int size=args.Length>1?int.Parse(args[1]):512;
             if(size<64||size>2048)throw new ArgumentOutOfRangeException("size","Choose 64 to 2048 pixels.");
             using(var s=new Scene())using(var b=new Surface(size,size)){
+                if(size==512)CheckShoulders(s);
                 var p=new Pose();p.Tick(0);p.Surprise();
                 for(int i=1;i<=65;i++)p.Tick(i/120.0);
                 for(int i=0;i<Scene.ViewCount;i++){

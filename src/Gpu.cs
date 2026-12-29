@@ -26,7 +26,7 @@ namespace Bwaa
         IntPtr instance, window, dc, rc;
         bool registered;
         int program, modelLocation, materialLocation, argLocation, stateLocation, torsoLocation, moodLocation, limbLocation;
-        int keyLocation;
+        int keyLocation, faceLocation, leftArmLocation, rightArmLocation;
         int width, height, scale;
         Target main, resolve;
         internal string Info { get; private set; }
@@ -54,6 +54,9 @@ namespace Bwaa
                 torsoLocation=UniformLocation(program,"uTorso");
                 moodLocation=UniformLocation(program,"uMood");
                 limbLocation=UniformLocation(program,"uLimb");
+                faceLocation=UniformLocation(program,"uFace");
+                leftArmLocation=UniformLocation(program,"uArms[0]");
+                rightArmLocation=UniformLocation(program,"uArms[1]");
                 keyLocation=UniformLocation(program,"uKeys[0]");
                 if(keyLocation<0) throw new InvalidOperationException("Missing keycap pressure array.");
                 glEnable(0x0B71); // GL_DEPTH_TEST
@@ -196,7 +199,10 @@ namespace Bwaa
             UniformMatrix4fv(stateLocation,1,0,(IntPtr)(&values));
         }
 
-        internal void Rig(Matrix4x4 torso,Matrix4x4 mood) {
+        internal void Rig(Matrix4x4 torso,Matrix4x4 mood,Matrix4x4 face,Matrix4x4 leftArm,Matrix4x4 rightArm) {
+            UniformMatrix4fv(faceLocation,1,0,(IntPtr)(&face));
+            UniformMatrix4fv(leftArmLocation,1,0,(IntPtr)(&leftArm));
+            UniformMatrix4fv(rightArmLocation,1,0,(IntPtr)(&rightArm));
             UniformMatrix4fv(torsoLocation,1,0,(IntPtr)(&torso));
             UniformMatrix4fv(moodLocation,1,0,(IntPtr)(&mood));
         }

@@ -10,7 +10,7 @@ namespace Bwaa
     {
         readonly Gpu gpu;
         readonly Desk desk;
-        readonly int skin,lip,throat,teeth,tongue,eye,lid,ear,thumb,shadow,arm,glint,foot,tail,headset;
+        readonly int skin,lip,throat,teeth,tongue,eye,lid,ear,shadow,arm,glint,foot,tail,headset;
         const int White=0xfffdf9;
         const int Peach=0xf4c7b9;
         // Keep the original sixteen indices, plus a shallower three-quarter
@@ -46,8 +46,7 @@ namespace Bwaa
                 skin=Sculpt(); foot=Foot();tail=Ball(new V(15.8f,17,16.3f),White); lip=Muzzle(false); throat=Muzzle(true);
                 teeth=Incisors();tongue=Ball(new V(14.1f,9.7f,10.5f),0xc95764);
                 eye=Ball(new V(12.68f),0xffffff); ear=Shell();lid=Parametric(64,32);headset=Headset();
-                arm=Parametric(44,92);
-                thumb=Ball(new V(7.6f,9.8f,14.6f),White);
+                arm=Parametric(80,136);
                 var plane=new Mesh();
                 plane.Grid(1,1,(u,v)=>new V(u-.5f,0,v-.5f),(u,v)=>0x352934);
                 shadow=plane.Upload(gpu);
@@ -113,7 +112,9 @@ namespace Bwaa
             // The comparison sheet is registered to the cushion instead.
             mood.M41=DeskHeight; mood.M42=DeskDepth;
             mood.M44=props && !deskView ? 46 : 0;
-            gpu.Rig(torso,mood);
+            // The chest and both arms need the same moving shoulder curves.
+            ArmPath left=TraceArm(p,torso,-1),right=TraceArm(p,torso,1);
+            gpu.Rig(torso,mood,face,left.Controls,right.Controls);
             gpu.Limb(pelvis);
             if(props){
                 desk.DrawMat();
@@ -152,7 +153,8 @@ namespace Bwaa
                 }
             }
             if(props)desk.Draw(p);
-            Arm(p,torso,-1); Arm(p,torso,1);
+            gpu.Draw(arm,left.hand,14,1);
+            gpu.Draw(arm,right.hand,14,-1);
             gpu.End(dst);
         }
         public void Dispose(){gpu.Dispose();}

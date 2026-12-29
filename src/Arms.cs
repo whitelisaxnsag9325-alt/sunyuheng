@@ -9,12 +9,18 @@ namespace Bwaa
         // The CPU probe and shader share this cubic, including the wrist tangent.
         internal struct ArmPath {
             internal V root, guide, wrist, palm, front;
-            internal float handle;
+            internal float handle,grip,thumb,touch,hit;
+            // XYZ holds the four control points. W carries the hand shape.
+            internal M Controls { get {
+                V end=EndGuide;
+                return new M(root.X,root.Y,root.Z,grip,guide.X,guide.Y,guide.Z,thumb,
+                             end.X,end.Y,end.Z,touch,wrist.X,wrist.Y,wrist.Z,hit);
+            } }
             internal M hand;
             internal V EndGuide { get { return wrist-front*handle; } }
         }
         internal static ArmPath TraceArm(Pose p,M torso,int side){
-            // side selects the rabbit's own arm. Shoulder, palm and thumb
+            // side selects the rabbit's own arm. Shoulder and palm
             // transforms use world coordinates, where the X axis is reversed.
             int worldSide=-side;
             float lift=p.Lift(side), grip=side>0?p.Grip:0;
@@ -48,22 +54,10 @@ namespace Bwaa
             bow-=axis*V.Dot(axis,bow);
             float limit=Math.Min(19,length*.36f);
             bow*=limit/(float)Math.Sqrt(limit*limit+bow.LengthSquared());
-            return new ArmPath {root=root,guide=root+chord*.34f+bow,wrist=wrist,
-                                handle=length*.32f,palm=palm,hand=hand,front=front};
-        }
-        void Arm(Pose p,M torso,int side){
-            int worldSide=-side;
-            ArmPath a=TraceArm(p,torso,side);
-            float grip=side>0?p.Grip:0;
-            float hit=side<0?p.HitL:p.HitR, touch=side<0?p.ContactL:p.ContactR;
-            gpu.Limb(new M(a.root.X,a.root.Y,a.root.Z,grip,a.guide.X,a.guide.Y,a.guide.Z,a.handle,
-                           a.wrist.X,a.wrist.Y,a.wrist.Z,touch,a.palm.X,a.palm.Y,a.palm.Z,hit));
-            gpu.Draw(arm,a.hand,14,worldSide);
             float crowded=Mesh.Clamp((68-(p.HandR.X-p.HandL.X))/23);
-            float cant=.79f+.23f*grip-.29f*crowded;
-            M joint=S(.91f,.70f,.78f)*M.CreateRotationY(-worldSide*cant)*R(-worldSide*.18f)*
-                    T(-worldSide*(16.5f-crowded*6),7+grip+p.Lift(side)*2,4+grip*3);
-            gpu.Draw(thumb,joint*a.hand,15,worldSide);
+            return new ArmPath {root=root,guide=root+chord*.34f+bow,wrist=wrist,
+                                handle=length*.32f,palm=palm,hand=hand,front=front,
+                                grip=grip,thumb=1-.82f*crowded,touch=touch,hit=hit};
         }
     }
 }

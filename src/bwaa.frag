@@ -3,7 +3,7 @@ in vec3 P,N,C,Q;
 in vec2 U;
 in vec2 joinShade;
 out vec4 dst;
-uniform mat4 uState,uMood,uLimb;
+uniform mat4 uState,uMood,uArms[2];
 uniform int uMaterial;
 uniform float uArg;
 const float TAU=6.283185307;
@@ -176,26 +176,20 @@ void main(){
         gloss=.023;
     }
     if(m==14) {
-        float t=Q.z, side=uArg;
-        float inside=sat(dot(n,normalize(vec3(-side,.17,.42))));
-        occ-=.06*exp(-sq((t-.345)/.05))*inside;
-        occ-=.10*(1.-smoothstep(.0,.25,t));
-        occ-=.031*exp(-sq((t-.69)/.09));
-        occ-=.08*sat(n.y)*smoothstep(.32,.59,t);
+        float t=Q.z, touch=uArms[uArg>0.?0:1][2].w;
+        occ-=.08*sat(n.y)*smoothstep(.24,.6,t);
         float along=t<.845?(t-.845)/.155:sin((t-.845)*TAU/.62);
         vec2 st=vec2(Q.x/.72,(along-.12)/.71);
-        float pad=disc(length(st),1.,.055)*smoothstep(.25,.88,Q.y)*(1.-uLimb[2].w);
-        base=mix(base,peach,pad);
-        occ-=.16*ao(vec3(Q.x*uArg+1.,Q.y+.06,(t-.83)*10.),.55)*smoothstep(.66,.78,t);
-        occ-=.09*sat(Q.y)*smoothstep(.69,.84,t)*uLimb[2].w;
+        float pad=disc(length(st),1.,.055)*smoothstep(.25,.88,Q.y)*(1.-touch);
+        float shape=uArms[uArg>0.?0:1][1].w;
+        float thumb=shape*smoothstep(.2,.49,Q.y)*smoothstep(.35,.69,-uArg*Q.x)
+                   *smoothstep(-.25,.14,along)*(1.-smoothstep(.3,.63,along));
+        base=mix(base,peach,max(pad,.83*thumb));
+        occ-=.078*shape*ao(vec3(Q.x*uArg+.79,Q.y-.19,(along-.61)*.72),.25);
+        occ-=.09*sat(Q.y)*smoothstep(.69,.84,t)*touch;
         occ-=.165*smoothstep(291.,308.,P.y);
         grain=vec3(Q.xy*19.,Q.z*177.);
         satin=1.-pad*.85;
-    }
-    if(m==15) {
-        base=mix(base,peach,smoothstep(-1.,6.,Q.y)*smoothstep(-6.,7.,Q.z));
-        occ-=.12*(1.-smoothstep(-10.,6.,Q.z));
-        satin=.77;
     }
     if(m==4||m==5){
         float press=m==5?U.x:uArg;
@@ -224,6 +218,7 @@ void main(){
         occ+=satin*(.021*fine+.012*soft);
         add+=satin*.034*vec3(1.,.98,.954)*pow(1.-sat(dot(n,V)),2.);
     }
+    if(m==6 && Q.y<125.)base=mix(base,C,joinShade.x);
     occ=mix(occ,joinShade.y,joinShade.x);
     vec3 c=light(base,n,gloss)*occ+add;
     dst=vec4(c,1.);
