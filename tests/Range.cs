@@ -6,8 +6,8 @@ namespace Bwaa {
  class Range {
     static int minY=500,maxY=-1,clipCount=0,count;static string which;
     static unsafe void Check(Scene s,Surface b,Pose p,string label,bool save){
-        for(int view=0;view<16;view++){
-          s.Render(b.Buffer,b.Width,p,true,view*Scene.ViewStep); count++;
+        for(int view=0;view<Scene.ViewCount;view++){
+          s.Render(b.Buffer,b.Width,p,true,Scene.Orbit(view)); count++;
           byte* v=(byte*)b.Buffer+3;
           int stride=b.Width*4;
           // Check all four sides at every angle. Sample only rows that

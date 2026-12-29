@@ -108,8 +108,8 @@ namespace Bwaa {
                 }
             }
         }
-        // Render at exact 30-degree intervals, independently of the 22.5-degree
-        // menu. Only the sheet gets a backdrop. Every PNG keeps the same scale.
+        // Render at exact 30-degree intervals, independently of the desktop menu.
+        // Only the sheet gets a backdrop. Every PNG keeps the same scale.
         static void Reference(string dir,Scene scene,Pose pose,Surface b){
             float scale=b.Width/512f;
             int w=(int)Math.Round(680*scale),h=(int)Math.Round(510*scale);
@@ -150,14 +150,14 @@ namespace Bwaa {
             using(var s=new Scene())using(var b=new Surface(size,size)){
                 var p=new Pose();p.Tick(0);p.Surprise();
                 for(int i=1;i<=65;i++)p.Tick(i/120.0);
-                for(int i=0;i<16;i++){
-                    s.Render(b.Buffer,size,p,false,-i*Mesh.Pi/8);
+                for(int i=0;i<Scene.ViewCount;i++){
+                    s.Render(b.Buffer,size,p,false,Scene.Orbit(i));
                     b.Image.Save(Path.Combine(dir,"view"+i.ToString("D2")+".png"),ImageFormat.Png);
                 }
                 p=new Pose();p.Tick(0);
-                for(int i=0;i<16;i++){
-                    s.Render(b.Buffer,size,p,true,-i*Mesh.Pi/8,true);
-                    CheckDesk(b,i*22.5);
+                for(int i=0;i<Scene.ViewCount;i++){
+                    s.Render(b.Buffer,size,p,true,Scene.Orbit(i),true);
+                    CheckDesk(b,Scene.ViewDegrees(i));
                     b.Image.Save(DeskFile(dir,i),ImageFormat.Png);
                 }
                 Reference(dir,s,p,b);
@@ -176,7 +176,7 @@ namespace Bwaa {
                         shut=pixels;
                     }
                 }
-                Console.WriteLine("16 character views, 16 desk views, 12 reference views and sheet, 15 lid/gaze poses. No desk clipping. All closed-eye frames identical.");
+                Console.WriteLine("17 character views, 17 desk views, 12 reference views and sheet, 15 lid/gaze poses. No desk clipping. All closed-eye frames identical.");
             }
         }
     }

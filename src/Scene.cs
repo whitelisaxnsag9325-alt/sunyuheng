@@ -13,8 +13,12 @@ namespace Bwaa
         readonly int skin,lip,throat,teeth,tongue,eye,lid,ear,thumb,shadow,arm,glint,foot,tail,headset;
         const int White=0xfffdf9;
         const int Peach=0xf4c7b9;
-        internal const int DefaultView=15;
-        internal const float ViewStep=-Mesh.Pi/8;
+        // Keep the original sixteen indices, plus a shallower three-quarter
+        // view halfway between the former default and the front.
+        internal const int DefaultView=16, ViewCount=17;
+        static int ViewUnits(int index){return index==DefaultView ? 31 : 2*index;}
+        internal static float ViewDegrees(int index){return ViewUnits(index)*11.25f;}
+        internal static float Orbit(int index){return -ViewUnits(index)*Mesh.Pi/16;}
         // Shared with the vertex shader, so pads, pressed switches and their
         // occlusion planes always receive the same stage translation.
         internal const float DeskScale=.865f, DeskHeight=.86f, DeskDepth=.742f;

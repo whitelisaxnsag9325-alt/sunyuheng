@@ -15,6 +15,7 @@ namespace Bwaa
         readonly Pose pose;
         readonly Process proc = Process.GetCurrentProcess();
         readonly List<double> intervals = new List<double>(1024);
+        readonly int[] seconds = new int[7];
         readonly Stopwatch elapsed = new Stopwatch();
         readonly int rounds;
         int round;
@@ -28,7 +29,7 @@ namespace Bwaa
         {
             return typeof(PetWindow).GetField(name,BindingFlags.Instance | BindingFlags.NonPublic);
         }
-        FrameProbe(PetWindow window, int count)
+        FrameProbe(PetWindow window, int count, int size)
         {
             rounds=count;
             pet=window;
@@ -36,10 +37,17 @@ namespace Bwaa
             // No physical input registration, no global singleton or OS input injection.
             Field("linked").SetValue(pet,false);
             Field("pass").SetValue(pet,true);
+            if(size!=0) {
+                if(Array.IndexOf(new[]{224,320,400,480,640},size)<0)
+                    throw new ArgumentOutOfRangeException("size");
+                // Let the normal frame path apply the menu size and monitor DPI.
+                Field("logicalSize").SetValue(pet,size);
+                Field("arrange").SetValue(pet,true);
+            }
             pet.Shown+=delegate {
                 ((NotifyIcon)Field("tray").GetValue(pet)).Visible=false;
-                Console.WriteLine("{0}, {1}px, {2} logical CPUs, PID {3}",
-                    ((Scene)Field("scene").GetValue(pet)).Info,pet.Width,Environment.ProcessorCount,proc.Id);
+                Console.WriteLine("{0}, {1} logical CPUs, PID {2}",
+                    ((Scene)Field("scene").GetValue(pet)).Info,Environment.ProcessorCount,proc.Id);
                 try {
                     foreach(string name in new PerformanceCounterCategory("GPU Engine").GetInstanceNames())
                         if(name.StartsWith("pid_"+proc.Id+"_") && name.EndsWith("_3D",StringComparison.OrdinalIgnoreCase)) {
@@ -59,6 +67,10 @@ namespace Bwaa
         {
             phase=next;
             intervals.Clear();
+            Array.Clear(seconds,0,seconds.Length);
+            if(round==1 && phase==Phase.Idle)
+                Console.WriteLine("Window: {0}px logical, {1}px rendered",
+                    Field("logicalSize").GetValue(pet),Field("side").GetValue(pet));
             if(gpu!=null) gpuStart=gpu.RawValue;
             proc.Refresh();
             wsStart=MiB;
@@ -77,9 +89,17 @@ namespace Bwaa
             double wsEnd=MiB;
             // GPU Engine Running Time reports 100 ns ticks for this PID.
             string load=gpu==null?"n/a":((gpu.RawValue-gpuStart)/(1e5*wall)).ToString("F2")+"%";
+            int min=seconds[0];
+            foreach(int count in seconds) min=Math.Min(min,count);
+            int over12=0,over16=0;
+            foreach(double ms in intervals) {
+                if(ms>12.5) over12++;
+                if(ms>16.67) over16++;
+            }
             intervals.Sort();
-            Console.WriteLine("round={0} {1} n={2} s={3:F3} fps={4:F2} p50={5:F2}ms p95={6:F2}ms p99={7:F2}ms max={8:F2}ms CPU={9:F3}% WS={10:F1}->{11:F1}MiB GPU3D={12}",
-                round,phase,intervals.Count,duration,intervals.Count/duration,P(.5),P(.95),P(.99),P(1),cpu,wsStart,wsEnd,load);
+            Console.WriteLine("round={0} {1} n={2} s={3:F3} fps={4:F2} p50={5:F2}ms p95={6:F2}ms p99={7:F2}ms max={8:F2}ms CPU={9:F3}% WS={10:F1}->{11:F1}MiB GPU3D={12} min1s={13} >12.5ms={14} >16.67ms={15} framesBySecond=[{16}]",
+                round,phase,intervals.Count,duration,intervals.Count/duration,P(.5),P(.95),P(.99),P(1),cpu,wsStart,wsEnd,load,
+                min,over12,over16,string.Join(",",seconds));
         }
         protected override void WndProc(ref Message m)
         {
@@ -94,7 +114,11 @@ namespace Bwaa
             if(double.IsNaN(start)) { last=start=t; return; }
             intervals.Add((t-last)*1000);
             last=t;
-            if(t-start<7.0) return;
+            // Disjoint complete seconds (0,1], (1,2], ... . The last frame
+            // may overshoot the final boundary; include it in timing only.
+            double age=t-start;
+            if(age>0 && age<=seconds.Length) seconds[(int)Math.Ceiling(age)-1]++;
+            if(age<seconds.Length) return;
             End(t-start);
             if(phase==Phase.Idle) {
                 pose.Demo();
@@ -119,7 +143,7 @@ namespace Bwaa
                 Application.SetCompatibleTextRenderingDefault(false);
                 using(var deadline=new System.Threading.Timer(delegate { Environment.Exit(124); },null,30000*rounds,-1))
                 using(var pet=new PetWindow()) {
-                    var probe=new FrameProbe(pet,rounds);
+                    var probe=new FrameProbe(pet,rounds,args.Length>1?int.Parse(args[1]):0);
                     try { Application.Run(pet); }
                     finally { if(probe.gpu!=null) probe.gpu.Dispose(); probe.proc.Dispose(); }
                     return probe.phase==Phase.Done?0:1;

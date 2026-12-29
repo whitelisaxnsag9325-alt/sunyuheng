@@ -145,7 +145,7 @@ namespace Bwaa
     {
         const int Layered = 0x80000, NoActivate = 0x08000000, ToolWindow = 0x80, Transparent = 0x20;
         internal const int RestoreMessage = 0x8027;
-        const int ActiveRate = 120, IdleRate = 30;
+        internal const int TargetRate = 120;
         static readonly Func<int, bool> isDown = Native.IsDown;
         readonly Pose pose = new Pose();
         readonly Switches switches;
@@ -209,7 +209,7 @@ namespace Bwaa
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            clock = new FrameClock(Handle, ActiveRate);
+            clock = new FrameClock(Handle, TargetRate);
             SyncInput();
         }
 
@@ -255,17 +255,17 @@ namespace Bwaa
             }
             arrange = true;
             SyncInput();
-            clock.Set(ActiveRate);
+            clock.Set(TargetRate);
         }
         ToolStripMenuItem ViewMenu()
         {
             var views = new ToolStripMenuItem("视角");
             var directions = new[] { "正面", "右前方", "右侧", "右后方", "背面", "左后方", "左侧", "左前方" };
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < Scene.ViewCount; i++)
             {
                 int index = i;
-                string text = (i * 22.5).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "°";
-                if (i % 2 == 0) text += "　" + directions[i / 2];
+                string text = Scene.ViewDegrees(i).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "°";
+                if (i < 16 && i % 2 == 0) text += "　" + directions[i / 2];
                 if (i == Scene.DefaultView) text += "　默认";
                 var item = new ToolStripMenuItem(text) { Checked = i == viewIndex };
                 item.Click += delegate {
@@ -357,7 +357,6 @@ namespace Bwaa
             grab = new Point(press.X - origin.X, press.Y - origin.Y);
             grabbedSize = side;
             Capture = true;
-            clock.Set(ActiveRate);
         }
         void Drag(Point p)
         {
@@ -395,8 +394,8 @@ namespace Bwaa
             bool ui = menu.Visible || t < muteUntil;
             if (idle && !ui)
             {
-                // Start the first stroke at packet arrival. Otherwise up to
-                // 33 ms of idle time is counted as motion on the first frame.
+                // Start the first stroke at packet arrival, even if it lands
+                // between two 120 Hz animation ticks.
                 // Only advance once, even with a high polling rate mouse.
                 idle = false;
                 pose.Tick(t);
@@ -409,7 +408,6 @@ namespace Bwaa
                 ui |= pressing || (delta == 0 && !pass && Native.GetCursorPos(out p) && Hit(p));
                 switches.Mouse(action, delta, ui, t);
             }
-            if (!ui) clock.Set(ActiveRate);
         }
         void Frame()
         {
@@ -439,7 +437,6 @@ namespace Bwaa
             pose.Tick(t);
             Present();
             idle = !pressing && !pose.Busy;
-            clock.Set(idle ? IdleRate : ActiveRate);
         }
         void Present()
         {
@@ -449,7 +446,7 @@ namespace Bwaa
                 if (surface != null) surface.Dispose();
                 surface = next;
             }
-            scene.Render(surface.Buffer, side, pose, true, viewIndex * Scene.ViewStep);
+            scene.Render(surface.Buffer, side, pose, true, Scene.Orbit(viewIndex));
             if (!surface.Show(Handle, origin.X, origin.Y)) throw new Win32Exception(Marshal.GetLastWin32Error());
         }
         protected override void WndProc(ref Message m)

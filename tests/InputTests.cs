@@ -150,7 +150,7 @@ namespace Bwaa
             pose.Demo(); Advance(900);pose.Key('W', true);Advance(15);
             Check(pose.Keys[Desk.KeyIndex('W')]>.98 && pose.Grip<.025, "Demo gives control back");
             pose.Key('W',false);Advance(210);
-            Check(!pose.Busy,"Return to idle frame rate");
+            Check(!pose.Busy,"Return to idle animation");
         }
 
         static void Cycles()

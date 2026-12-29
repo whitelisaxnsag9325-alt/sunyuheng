@@ -79,7 +79,7 @@ namespace Bwaa
         {
             int size=Surface.Width;
             using(var expected=new Surface(size,size)) {
-                Get<Scene>("scene").Render(expected.Buffer,size,p,true,-index*Mesh.Pi/8);
+                Get<Scene>("scene").Render(expected.Buffer,size,p,true,index==16?-31*Mesh.Pi/16:-index*Mesh.Pi/8);
                 int* a=(int*)expected.Buffer, b=(int*)Surface.Buffer;
                 for(int i=0;i<size*size;i++) if(a[i]!=b[i]) return false;
                 return true;
@@ -138,8 +138,14 @@ namespace Bwaa
             Check(Surface.Solid(Surface.Width/2,Surface.Height/2) && !Surface.Solid(1,1),"face and transparent corner");
             var views=Item("视角").DropDownItems.Cast<ToolStripMenuItem>().ToArray();
             Check(Get<NotifyIcon>("tray").ContextMenuStrip==Get<ContextMenuStrip>("menu") &&
-                  views.Length==16 && views[15].Text.StartsWith("337.5°") && Selected(views,15) && MatchesView(15),
-                  "shared tray and window menu, 16 views, default 337.5 degrees");
+                  views.Length==17 && views[16].Text.StartsWith("348.75°") && Selected(views,16) && MatchesView(16),
+                  "shared tray and window menu, 17 views, default 348.75 degrees");
+            Check(views[15].Text.StartsWith("337.5°"),"previous 337.5 degree view still available");
+            int beginIdle=ticks;
+            double idleStart=watch.Elapsed.TotalSeconds;
+            yield return 520;
+            double idleRate=(ticks-beginIdle)/(watch.Elapsed.TotalSeconds-idleStart);
+            Check(!p.Busy && idleRate>105 && idleRate<135,"visible idle window runs near 120 fps");
             sync.PerformClick();
             Check(!Registered() && !Get<bool>("listening"),"unregister via menu");
             sync.PerformClick();
@@ -217,6 +223,8 @@ namespace Bwaa
             int oldTicks=ticks; yield return 240;
             Check(window.Visible && Registered() && ticks>oldTicks,"restore and restart frame timer");
             Check(Selected(views,15) && MatchesView(15) && p.Time>paused,"restore at selected angle");
+            views[16].PerformClick(); yield return 110;
+            Check(Selected(views,16) && MatchesView(16),"new default angle after restore");
             Check(active>25 && ticks>=active,"active frames dispatched");
             Console.WriteLine("PASS checks={0} dispatched={1} active={2} size={3} durationMs={4}",
                               checks,ticks,active,Surface.Width,watch.ElapsedMilliseconds);

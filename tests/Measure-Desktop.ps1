@@ -1,6 +1,7 @@
 param(
     [string]$Repo = (Join-Path $PSScriptRoot '..'),
-    [ValidateRange(1,10)][int]$Rounds = 1
+    [ValidateRange(1,10)][int]$Rounds = 1,
+    [ValidateSet('224','320','400','480','640')][int]$Size
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path -LiteralPath $Repo).Path
@@ -15,5 +16,7 @@ $sources = (Get-ChildItem -LiteralPath $src -Filter '*.cs' -File).FullName
 & $compiler @options @sources (Join-Path $PSScriptRoot 'FrameProbe.cs')
 if ($LASTEXITCODE) { throw 'Frame probe compilation failed.' }
 Write-Output "Source $repoRoot"
-& $exe $Rounds
+$probeArgs = @($Rounds)
+if ($PSBoundParameters.ContainsKey('Size')) { $probeArgs += $Size }
+& $exe @probeArgs
 if ($LASTEXITCODE) { throw "Probe exited with $LASTEXITCODE" }

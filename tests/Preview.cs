@@ -32,7 +32,7 @@ namespace Bwaa {
                     for(int i=0;i<900;i++){
                         p.Tick((start+i)/120.0);
                         if(fps>0 ? i%(120/fps)!=0 : Array.IndexOf(new[]{0,82,241,333,451,555,704,760,816},i)<0)continue;
-                        scene.Render(surface.Buffer,size,p,true,Scene.DefaultView*Scene.ViewStep);
+                        scene.Render(surface.Buffer,size,p,true,Scene.Orbit(Scene.DefaultView));
                         {
                             unsafe {
                                 byte* b=(byte*)surface.Buffer;
@@ -52,7 +52,7 @@ namespace Bwaa {
                         sw.Restart();
                         for(int j=0;j<180;j++){
                             p.Tick(7.51+j/120.0);
-                            scene.Render(surface.Buffer,size,p,true,Scene.DefaultView*Scene.ViewStep);
+                            scene.Render(surface.Buffer,size,p,true,Scene.Orbit(Scene.DefaultView));
                         }
                         Console.WriteLine("Draw + readback {0:F2} ms/frame @ {1}",sw.Elapsed.TotalMilliseconds/180,size);
                     }
